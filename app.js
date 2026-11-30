@@ -1663,12 +1663,15 @@ function agendaKaart() {
       <p class="zacht">Koppel je agenda en je werkdiensten komen als planning in LuCash, met een herinnering om in te klokken als je dienst begint.</p>
       <details>
         <summary>Zo haal je de link op</summary>
+        <p class="zacht">Je diensten moeten in je Google Agenda staan (in de app Agenda onder het kopje Gmail). Een agenda onder "Op mijn iPhone" kan niet gekoppeld worden.</p>
         <ol class="stappen">
-          <li>Open de app Agenda op je iPhone en tik onderin op Agenda's.</li>
-          <li>Tik op de i achter de agenda waar je diensten in staan.</li>
-          <li>Zet Openbare agenda aan en tik op Deel link. Kies Kopieer.</li>
-          <li>Kom terug naar LuCash en tik op de knop hieronder.</li>
+          <li>Ga op een computer naar calendar.google.com en log in.</li>
+          <li>Klik rechtsboven op het tandwiel en kies Instellingen.</li>
+          <li>Klik links onder "Instellingen voor mijn agenda's" op je eigen agenda.</li>
+          <li>Scrol naar "Agenda integreren" en kopieer het <b>geheime adres in iCal-indeling</b>.</li>
+          <li>Stuur de link naar je telefoon, kopieer hem daar en tik op de knop hieronder.</li>
         </ol>
+        <p class="zacht">Behandel de link als een wachtwoord: wie hem heeft, kan je agenda lezen.</p>
       </details>
       <button class="knop hoofd" data-actie="agenda-aan">Agendalink plakken</button>
     </section>`;
