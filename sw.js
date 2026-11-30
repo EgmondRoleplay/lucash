@@ -34,7 +34,9 @@ self.addEventListener('fetch', gebeurtenis => {
   if (verzoek.method !== 'GET' || !verzoek.url.startsWith(self.location.origin)) return;
 
   gebeurtenis.respondWith(
-    fetch(verzoek)
+    // 'no-cache' vraagt altijd na of er een nieuwere versie is, zodat een
+    // aanpassing aan de app niet tot tien minuten op zich laat wachten.
+    fetch(verzoek, { cache: 'no-cache' })
       .then(antwoord => {
         if (antwoord.ok) {
           const kopie = antwoord.clone();
