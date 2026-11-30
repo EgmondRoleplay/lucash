@@ -1,0 +1,454 @@
+/* =========================================================================
+   Vormgeving van de app.
+
+   Kleuren staan bovenaan. Pas daar een waarde aan en de hele app verandert
+   mee. Er zijn twee sets: een voor de lichte en een voor de donkere stand
+   van je telefoon.
+   ========================================================================= */
+
+:root {
+  /* Lichte stand: warm ivoor met zwart en goud */
+  --achtergrond: #f5f1e8;
+  --vlak: #fffdf8;
+  --vlak-zacht: #f0ebdf;
+  --tekst: #1a1712;
+  --tekst-zacht: #746c5d;
+  --lijn: #e6dfd0;
+  --accent: #8c6a1e;
+  --accent-licht: #f3e9d2;
+  --goud: #d9b76a;
+  --knop: #1a1712;
+  --knop-tekst: #f0d9a0;
+  --goed: #2f6b3f;
+  --let-op: #a8620b;
+  --fout: #9b2226;
+  --held: linear-gradient(145deg, #2c261c 0%, #15120d 60%, #0c0a07 100%);
+  --held-let-op: linear-gradient(145deg, #6b4a12 0%, #3d2a0a 60%, #241806 100%);
+  --held-fout: linear-gradient(145deg, #6e1a1d 0%, #43100f 60%, #280909 100%);
+  --schaduw: 0 1px 2px rgba(40, 30, 10, 0.05), 0 8px 24px rgba(40, 30, 10, 0.07);
+  --schaduw-held: 0 14px 34px rgba(20, 15, 5, 0.35);
+  /* Het sierlijke lettertype voor titels en grote bedragen */
+  --sier: ui-serif, "New York", "Iowan Old Style", Cambria, Georgia, serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Donkere stand: zwart met goud */
+    --achtergrond: #0b0a08;
+    --vlak: #16140f;
+    --vlak-zacht: #211e16;
+    --tekst: #f2ecdf;
+    --tekst-zacht: #a39a88;
+    --lijn: #2a261d;
+    --accent: #d9b76a;
+    --accent-licht: #2a2313;
+    --goud: #d9b76a;
+    --knop: #d9b76a;
+    --knop-tekst: #15120d;
+    --goed: #7fc48f;
+    --let-op: #e8a94a;
+    --fout: #e8777a;
+    --held: linear-gradient(145deg, #2a251b 0%, #17140e 60%, #0f0d09 100%);
+    --held-let-op: linear-gradient(145deg, #5c4010 0%, #35250a 60%, #201606 100%);
+    --held-fout: linear-gradient(145deg, #5f1719 0%, #3a0e0e 60%, #230808 100%);
+    --schaduw: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.35);
+    --schaduw-held: 0 14px 34px rgba(0, 0, 0, 0.55);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--achtergrond);
+  color: var(--tekst);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+
+/* ---------- Bovenbalk ---------- */
+
+.kop {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 16px) 20px 10px;
+  background: var(--achtergrond);
+}
+.kop-datum {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+}
+.kop h1 {
+  margin: 0;
+  font-family: var(--sier);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* ---------- Scherm en kaarten ---------- */
+
+main {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 6px 16px calc(env(safe-area-inset-bottom) + 104px);
+}
+
+.kaart {
+  background: var(--vlak);
+  border: 1px solid var(--lijn);
+  border-radius: 18px;
+  padding: 18px;
+  margin-bottom: 12px;
+  box-shadow: var(--schaduw);
+}
+.kaart h2 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--tekst-zacht);
+}
+.kaart p { margin: 0 0 12px; }
+
+.groot { font-family: var(--sier); font-size: 44px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.middel { font-family: var(--sier); font-size: 23px; font-weight: 700; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.zacht { color: var(--tekst-zacht); font-size: 14px; }
+.goed { color: var(--goed); }
+.let-op { color: var(--let-op); }
+.fout { color: var(--fout); }
+
+/* De grote gekleurde kaart bovenaan. Kleurt oranje bij "bijna op" en rood bij "over". */
+.kaart.held {
+  background: var(--held);
+  color: #fff;
+  padding: 24px 22px;
+  border: 0;
+  box-shadow: inset 0 0 0 1px rgba(217, 183, 106, 0.4), var(--schaduw-held);
+}
+.kaart.held:has(.groot.let-op) { background: var(--held-let-op); }
+.kaart.held:has(.groot.fout) { background: var(--held-fout); }
+.held h2 { color: var(--goud); }
+.held .groot { color: var(--goud); }
+.kaart.held:has(.groot.let-op) .groot, .kaart.held:has(.groot.fout) .groot { color: #fff; }
+.held .zacht { color: rgba(255, 255, 255, 0.8); }
+.held .balk { background: rgba(255, 255, 255, 0.16); }
+.held .balk span { background: var(--goud); }
+.held .balk.let-op span, .held .balk.fout span { background: #fff; }
+.held .waarschuwing {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.waarschuwing {
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Voortgangsbalk */
+.balk {
+  height: 10px;
+  background: var(--lijn);
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 14px 0 8px;
+}
+.balk span { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width 0.3s ease; }
+.balk.let-op span { background: var(--let-op); }
+.balk.fout span { background: var(--fout); }
+
+/* Twee kaarten naast elkaar */
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+
+/* ---------- Knoppen ---------- */
+
+.knop {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 13px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--vlak-zacht);
+  font-weight: 700;
+  transition: transform 0.1s ease, opacity 0.1s ease;
+}
+.knop:active, .mapje:active { transform: scale(0.98); opacity: 0.9; }
+.knop.hoofd {
+  background: var(--knop);
+  color: var(--knop-tekst);
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 20px rgba(20, 15, 5, 0.22);
+}
+.knop.gevaar { background: none; color: var(--fout); }
+.knop + .knop { margin-top: 8px; }
+.knop-klein {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 8px 0;
+  min-height: 44px;
+}
+.rij-knoppen { display: flex; gap: 10px; margin-top: 18px; }
+.rij-knoppen .knop { margin-top: 0; }
+
+
+/* ---------- Lijsten ---------- */
+
+.lijst { list-style: none; margin: 0; padding: 0; }
+.lijst li + li { border-top: 1px solid var(--lijn); }
+.regel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.regel:active { opacity: 0.6; }
+.regel .links { min-width: 0; }
+.regel .naam { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.regel .rechts { flex-shrink: 0; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.dagkop {
+  display: flex;
+  justify-content: space-between;
+  margin: 16px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--tekst-zacht);
+}
+.dagkop:first-child { margin-top: 0; }
+
+.leeg { text-align: center; color: var(--tekst-zacht); padding: 14px 0; }
+
+.tussenkop {
+  margin: 22px 6px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--tekst-zacht);
+}
+
+
+/* ---------- Periodes, weken en dagen ---------- */
+
+/* Een periode als mapje waar je op kunt tikken */
+.mapje { display: block; width: 100%; text-align: left; transition: transform 0.1s ease, opacity 0.1s ease; }
+.mapje > span { display: block; }
+.mapje-rij { display: flex !important; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 0; }
+.mapje strong { font-family: var(--sier); font-size: 20px; font-weight: 700; }
+.mapje .balk { margin: 14px 0 10px; }
+
+/* Smallere balken voor weken */
+.mapje.smal { padding: 14px 18px; margin-bottom: 10px; }
+.mapje.smal strong { font-size: 17px; }
+.mapje.smal .balk { height: 6px; margin: 10px 0 2px; }
+
+/* Een dag binnen een week, met de uitgaven van die dag erin */
+.dag { padding: 14px 18px 4px; margin-bottom: 10px; }
+.dag strong { font-family: var(--sier); font-size: 17px; font-weight: 700; }
+.dag .balk { height: 6px; margin: 10px 0 4px; }
+.dag .regel { min-height: 46px; }
+
+/* De week en de dag waar je nu in zit krijgen een eigen kleur en een rand */
+.kaart.nu {
+  background: var(--accent-licht);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--accent), var(--schaduw);
+}
+.nu .mapje-rij strong { color: var(--accent); }
+.nu .zacht { color: var(--tekst); opacity: 0.75; }
+.nu .balk { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.nu .lijst li + li { border-top-color: color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.bedragen { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bedragen .zacht { font-weight: 500; }
+
+
+/* ---------- Uren ---------- */
+
+.maandkiezer { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.maandkiezer strong { font-family: var(--sier); font-size: 20px; font-weight: 700; text-transform: capitalize; }
+.maandkiezer button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--vlak-zacht);
+  font-size: 22px;
+  line-height: 1;
+}
+
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 0; text-align: right; border-top: 1px solid var(--lijn); }
+th:first-child, td:first-child { text-align: left; }
+thead th { border-top: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tekst-zacht); font-weight: 700; }
+tfoot td { font-weight: 800; }
+
+
+/* ---------- Tabbladen onderin ---------- */
+
+.tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  background: color-mix(in srgb, var(--vlak) 88%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-top: 1px solid var(--lijn);
+  padding: 6px 8px calc(env(safe-area-inset-bottom) + 6px);
+}
+.tabs button {
+  flex: 1;
+  max-width: 130px;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--tekst-zacht);
+  font-size: 11px;
+  font-weight: 700;
+}
+.tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tabs button.actief { color: var(--accent); background: var(--accent-licht); }
+
+
+/* ---------- Invulvenster ---------- */
+
+dialog {
+  width: 100%;
+  max-width: 560px;
+  margin: auto auto 0;
+  padding: 10px 18px calc(env(safe-area-inset-bottom) + 20px);
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  background: var(--vlak);
+  color: var(--tekst);
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow-y: auto;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2);
+}
+dialog[open] { animation: omhoog 0.22s ease-out; }
+dialog::backdrop { background: rgba(8, 20, 18, 0.5); }
+/* Het streepje bovenaan het venster */
+dialog form::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 0 auto 16px;
+  border-radius: 99px;
+  background: var(--lijn);
+}
+dialog h2 { margin: 0 0 18px; font-family: var(--sier); font-size: 24px; font-weight: 700; }
+
+@keyframes omhoog {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+label { display: block; margin-bottom: 14px; font-size: 13px; font-weight: 700; color: var(--tekst-zacht); }
+input, select {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--vlak-zacht);
+  color: var(--tekst);
+  font: inherit;
+  font-size: 17px; /* onder 16px zoomt een iPhone in bij het typen */
+  font-weight: 500;
+  -webkit-appearance: none;
+  appearance: none;
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); background: var(--vlak); }
+input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
+.velden-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.foutmelding { color: var(--fout); font-weight: 700; font-size: 14px; min-height: 20px; margin: 0; }
+.hulp { font-size: 14px; color: var(--tekst-zacht); margin: -4px 0 14px; }
+
+
+/* ---------- Korte melding bovenin ---------- */
+
+#melding {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 12px);
+  left: 16px;
+  right: 16px;
+  z-index: 20;
+  max-width: 528px;
+  margin: 0 auto;
+  padding: 15px 18px;
+  border-radius: 18px;
+  background: var(--tekst);
+  color: var(--achtergrond);
+  font-weight: 700;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transform: translateY(-24px);
+  pointer-events: none;
+  transition: opacity 0.2s, transform 0.2s;
+}
+#melding.zichtbaar { opacity: 1; transform: none; }
+#melding.let-op { background: #c2710c; color: #fff; }
+#melding.fout { background: #c62828; color: #fff; }
+
+
+/* Wie op zijn telefoon "minder beweging" heeft aangezet, krijgt geen animaties. */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
