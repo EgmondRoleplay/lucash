@@ -117,6 +117,13 @@ async function maakMelding() {
   // waarbij er betalingen klaarstaan, gaat over een betaling.
   const nu = new Date();
   const avondseintje = nu.getHours() === 19 && nu.getMinutes() < 20;
+  // Begint er een dienst uit je agenda, dan is het de herinnering om in te klokken.
+  if (kijk && kijk.melding && kijk.melding.soort === 'inklok') {
+    const begin = new Date(kijk.melding.start);
+    const tijd = String(begin.getHours()).padStart(2, '0') + ':' + String(begin.getMinutes()).padStart(2, '0');
+    return toon('Vergeet niet in te klokken', (kijk.melding.titel || 'Je dienst') + ' begint om ' + tijd + '.', 'lucash-inklok', '#uren');
+  }
+
   let betaling = kijk && kijk.melding ? kijk.melding : null;
   if (!betaling && !avondseintje && wachtend.length) betaling = wachtend[wachtend.length - 1];
 

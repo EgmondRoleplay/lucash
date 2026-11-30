@@ -491,6 +491,27 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 .stappen b { color: var(--tekst); }
 
 
+/* Uitklapbare uitleg */
+details { margin: 4px 0 12px; }
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; margin-left: 8px; font-size: 20px; line-height: 1; }
+details[open] summary::after { content: "\2212"; }
+details .knop:last-child { margin-bottom: 4px; }
+
+/* Een regel in de planning: tekst links, knop rechts */
+div.regel { cursor: default; }
+div.regel .knop-klein { flex-shrink: 0; }
+
+
 /* Wie op zijn telefoon "minder beweging" heeft aangezet, krijgt geen animaties. */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
