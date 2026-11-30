@@ -89,6 +89,7 @@ function vulAan(gegevens) {
 function bewaar() {
   try {
     localStorage.setItem(SLEUTEL, JSON.stringify(data));
+    schrijfStand();
   } catch (fout) {
     toonMelding('Opslaan is niet gelukt. Maak een back-up via Meer.', 'fout');
   }
@@ -1313,6 +1314,36 @@ function openDag() {
 
 const KOPPEL_VLAG = 'lucash-koppelcode';
 
+// Legt een klein briefje klaar voor de meldingen: je dagmax en wat je vandaag
+// al hebt uitgegeven. Daarmee kan de melding na een betaling zeggen wat je nog
+// over hebt, ook als de app dicht is. Het briefje blijft op je telefoon.
+function schrijfStand() {
+  if (!('caches' in window)) return;
+  const stand = { code: koppelcode(), server: MELDINGEN_SERVER, datum: vandaag() };
+  const periode = lopendePeriodes()[0];
+  if (periode) {
+    stand.start = periode.start;
+    stand.eind = periode.eind;
+    stand.dagmax = dagmaxVan(periode);
+    stand.uitVandaag = standVan(periode).uitVandaag;
+  }
+  caches.open('lucash-stand')
+    .then(opslag => opslag.put('stand.json', new Response(JSON.stringify(stand), { headers: { 'Content-Type': 'application/json' } })))
+    .catch(() => {});
+}
+
+// Vertelt de verzender naar welke telefoon het seintje na een betaling moet.
+// Zonder meldingen gaat er geen adres mee en komt er dus ook geen seintje.
+function meldKoppelingAan(code) {
+  let adres = '';
+  try {
+    adres = localStorage.getItem(MELDINGEN_VLAG) || '';
+  } catch (fout) {
+    adres = '';
+  }
+  return vraagServer('/koppel', adres ? { code: code, endpoint: adres } : { code: code });
+}
+
 function koppelcode() {
   try {
     return localStorage.getItem(KOPPEL_VLAG) || '';
@@ -1346,14 +1377,14 @@ function applePayKaart() {
   return `
     <section class="kaart">
       <h2>Apple Pay</h2>
-      <p class="zacht">De koppeling staat klaar. Stel hem een keer in met de app Opdrachten:</p>
+      <p class="zacht">De koppeling staat klaar. Staan je meldingen aan, dan krijg je na elke betaling een melding met wat je vandaag nog over hebt. Stel de koppeling een keer in met de app Opdrachten:</p>
       <ol class="stappen">
         <li>Open Opdrachten, ga naar Automatisering en tik op de plus.</li>
         <li>Kies Transactie, vink je pas aan, kies Direct uitvoeren en tik op Volgende.</li>
-        <li>Kies Nieuwe lege automatisering en voeg de taak "Haal inhoud van URL op" toe.</li>
-        <li>Plak bij URL het adres hieronder. Tik op het pijltje en zet Methode op POST.</li>
-        <li>Kies bij Aanvraagtekst JSON en voeg drie velden toe: <b>code</b> (tekst, plak de code hieronder), <b>bedrag</b> (kies Opdrachtinvoer en dan Bedrag) en <b>winkel</b> (kies Opdrachtinvoer en dan Verkoper).</li>
-        <li>Tik op Gereed.</li>
+        <li>Tik op "Maak nieuwe opdracht aan". Zoek bij "Zoek taken" op URL en kies "Haal inhoud van URL op".</li>
+        <li>Tik op het woord URL en plak het adres hieronder. Tik op het pijltje en zet Methode op POST.</li>
+        <li>Kies JSON en voeg drie velden van het soort Tekst toe: <b>code</b> (plak de code hieronder), <b>bedrag</b> (kies Invoer opdracht, tik erop en kies Bedrag) en <b>winkel</b> (kies Invoer opdracht, tik erop en kies Verkoper).</li>
+        <li>Tik op het vinkje rechtsboven.</li>
       </ol>
       <button class="knop" data-actie="applepay-adres">Kopieer het adres</button>
       <button class="knop" data-actie="applepay-code">Kopieer de code</button>
@@ -1366,8 +1397,9 @@ async function maakKoppeling() {
   try {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     const code = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-    await vraagServer('/koppel', { code: code });
+    await meldKoppelingAan(code);
     localStorage.setItem(KOPPEL_VLAG, code);
+    schrijfStand();
     teken();
     toonMelding('De koppeling is gemaakt. Volg nu de stappen.');
   } catch (fout) {
@@ -1378,6 +1410,7 @@ async function maakKoppeling() {
 async function verbreekKoppeling() {
   const code = koppelcode();
   localStorage.removeItem(KOPPEL_VLAG);
+  schrijfStand();
   teken();
   try {
     await vraagServer('/ontkoppel', { code: code });
@@ -1487,6 +1520,7 @@ async function zetMeldingenAan() {
     });
     await vraagVerzender('/aanmelden', abonnement.endpoint);
     localStorage.setItem(MELDINGEN_VLAG, abonnement.endpoint);
+    if (koppelcode()) meldKoppelingAan(koppelcode()).catch(() => {});
     teken();
     toonMelding('Meldingen staan aan.');
   } catch (fout) {
@@ -1503,6 +1537,7 @@ async function zetMeldingenUit() {
     const abonnement = await werker.pushManager.getSubscription();
     if (abonnement) await abonnement.unsubscribe();
     if (adres) await vraagVerzender('/afmelden', adres);
+    if (koppelcode()) await meldKoppelingAan(koppelcode());
   } catch (fout) {
     // Lukt afmelden niet, dan ruimt de verzender het later zelf op.
   }
@@ -1633,3 +1668,5 @@ if (location.hash === '#week') {
 
 teken();
 haalBetalingenOp(false);
+schrijfStand();
+if (koppelcode() && MELDINGEN_SERVER) meldKoppelingAan(koppelcode()).catch(() => {});

@@ -6,6 +6,8 @@
    aanpassing aan de app altijd meteen zodra je verbinding hebt. */
 
 const OPSLAG = 'mijn-app-v1';
+// Hier legt de app het briefje met je dagmax klaar (zie onderaan bij Meldingen).
+const STAND = 'lucash-stand';
 const BESTANDEN = [
   './',
   'index.html',
@@ -24,7 +26,7 @@ self.addEventListener('install', gebeurtenis => {
 self.addEventListener('activate', gebeurtenis => {
   gebeurtenis.waitUntil(
     caches.keys()
-      .then(namen => Promise.all(namen.filter(n => n !== OPSLAG).map(n => caches.delete(n))))
+      .then(namen => Promise.all(namen.filter(n => n !== OPSLAG && n !== STAND).map(n => caches.delete(n))))
       .then(() => self.clients.claim())
   );
 });
@@ -50,23 +52,101 @@ self.addEventListener('fetch', gebeurtenis => {
 
 
 /* ---------- Meldingen ----------
-   De verzender stuurt elke avond een leeg seintje. Hier wordt daar de
-   melding van gemaakt. De tekst staat dus in de app en niet bij de verzender. */
+   De verzender stuurt een leeg seintje: elke avond om 19:00 uur, en direct
+   na een betaling met Apple Pay. Hier wordt daar de melding van gemaakt. De
+   tekst staat dus in de app en niet bij de verzender.
+
+   Om te kunnen zeggen wat je vandaag nog over hebt, legt de app na elke
+   wijziging een klein briefje klaar (de "stand"): je dagmax en wat je
+   vandaag al hebt uitgegeven. Dat briefje blijft op je telefoon. */
 
 self.addEventListener('push', gebeurtenis => {
-  const zondag = new Date().getDay() === 0;
-  const titel = zondag ? 'Je weekoverzicht staat klaar' : 'Vul je dag in';
-  const tekst = zondag
-    ? 'Bekijk wat je deze week hebt uitgegeven en verdiend, en vul vandaag nog in.'
-    : 'Zet je uitgaven en uren van vandaag in LuCash.';
-  gebeurtenis.waitUntil(self.registration.showNotification(titel, {
+  gebeurtenis.waitUntil(maakMelding());
+});
+
+async function leesStand() {
+  try {
+    const opslag = await caches.open(STAND);
+    const briefje = await opslag.match('stand.json');
+    return briefje ? await briefje.json() : null;
+  } catch (fout) {
+    return null;
+  }
+}
+
+// Vraagt de verzender of dit seintje bij een betaling hoort.
+async function kijkBijVerzender(stand) {
+  if (!stand || !stand.code || !stand.server) return null;
+  try {
+    const reactie = await fetch(stand.server + '/kijk', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: stand.code })
+    });
+    return reactie.ok ? await reactie.json() : null;
+  } catch (fout) {
+    return null;
+  }
+}
+
+function euro(centen) {
+  return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(Math.round(centen) / 100);
+}
+
+function datumVanNu() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function toon(titel, tekst, tag, naar) {
+  return self.registration.showNotification(titel, {
     body: tekst,
     icon: 'icons/icon-180.png',
     badge: 'icons/icon-180.png',
-    tag: 'lucash-dag',
-    data: { naar: zondag ? '#week' : '#dag' }
-  }));
-});
+    tag: tag,
+    data: { naar: naar }
+  });
+}
+
+async function maakMelding() {
+  const stand = await leesStand();
+  const kijk = await kijkBijVerzender(stand);
+  const wachtend = kijk && Array.isArray(kijk.wachtend) ? kijk.wachtend.slice() : [];
+
+  // Het seintje van 19:00 uur is de dagelijkse herinnering. Elk ander seintje
+  // waarbij er betalingen klaarstaan, gaat over een betaling.
+  const nu = new Date();
+  const avondseintje = nu.getHours() === 19 && nu.getMinutes() < 20;
+  let betaling = kijk && kijk.melding ? kijk.melding : null;
+  if (!betaling && !avondseintje && wachtend.length) betaling = wachtend[wachtend.length - 1];
+
+  if (betaling) {
+    // Staat deze betaling nog niet in de lijst, tel hem dan wel mee.
+    if (betaling.id && !wachtend.some(b => b.id === betaling.id)) wachtend.push(betaling);
+
+    let tekst = euro(betaling.bedrag) + (betaling.winkel ? ' bij ' + betaling.winkel : '') + '.';
+    const vandaag = datumVanNu();
+    if (stand && stand.dagmax && stand.start <= vandaag && vandaag <= stand.eind) {
+      const alUit = stand.datum === vandaag ? (stand.uitVandaag || 0) : 0;
+      const nieuw = wachtend.filter(b => b.datum === vandaag).reduce((som, b) => som + b.bedrag, 0);
+      const over = stand.dagmax - alUit - nieuw;
+      tekst += over >= 0
+        ? ' Nog ' + euro(over) + ' over vandaag.'
+        : ' Je bent ' + euro(-over) + ' over je dagmax.';
+    }
+    return toon('Betaling toegevoegd', tekst, 'lucash-betaling', '');
+  }
+
+  const zondag = nu.getDay() === 0;
+  return toon(
+    zondag ? 'Je weekoverzicht staat klaar' : 'Vul je dag in',
+    zondag
+      ? 'Bekijk wat je deze week hebt uitgegeven en verdiend, en vul vandaag nog in.'
+      : 'Zet je uitgaven en uren van vandaag in LuCash.',
+    'lucash-dag',
+    zondag ? '#week' : '#dag'
+  );
+}
 
 // Tik je op de melding, dan opent de app.
 self.addEventListener('notificationclick', gebeurtenis => {
