@@ -62,7 +62,7 @@ self.addEventListener('push', gebeurtenis => {
     icon: 'icons/icon-180.png',
     badge: 'icons/icon-180.png',
     tag: 'lucash-dag',
-    data: { naar: zondag ? '#week' : '' }
+    data: { naar: zondag ? '#week' : '#dag' }
   }));
 });
 
@@ -73,7 +73,10 @@ self.addEventListener('notificationclick', gebeurtenis => {
   gebeurtenis.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(vensters => {
       for (const venster of vensters) {
-        if ('focus' in venster) return venster.focus();
+        if ('focus' in venster) {
+          venster.postMessage({ naar: naar });
+          return venster.focus();
+        }
       }
       return self.clients.openWindow('./' + naar);
     })

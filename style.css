@@ -448,6 +448,49 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 #melding.fout { background: #c62828; color: #fff; }
 
 
+/* ---------- Plusknop, favorieten en stappen ---------- */
+
+.plus {
+  position: fixed;
+  right: max(16px, calc(50% - 264px));
+  bottom: calc(env(safe-area-inset-bottom) + 86px);
+  z-index: 6;
+  width: 60px;
+  height: 60px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--knop);
+  color: var(--knop-tekst);
+  box-shadow: inset 0 0 0 1px rgba(217, 183, 106, 0.45), 0 10px 26px rgba(20, 15, 5, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease;
+}
+.plus:active { transform: scale(0.94); }
+.plus svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.chip {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--lijn);
+  border-radius: 99px;
+  background: var(--vlak-zacht);
+  font-weight: 600;
+}
+.chip span { color: var(--accent); font-weight: 700; margin-left: 4px; }
+.chip:active { opacity: 0.6; }
+
+/* Knoppen op de zwarte kaart */
+.held .knop { background: var(--goud); color: #15120d; }
+.held .knop-klein { color: rgba(255, 255, 255, 0.8); display: block; margin: 4px auto 0; }
+
+.stappen { margin: 0 0 14px; padding-left: 20px; font-size: 14px; color: var(--tekst-zacht); }
+.stappen li { margin-bottom: 6px; }
+.stappen b { color: var(--tekst); }
+
+
 /* Wie op zijn telefoon "minder beweging" heeft aangezet, krijgt geen animaties. */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }

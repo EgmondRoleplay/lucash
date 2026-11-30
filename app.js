@@ -32,7 +32,8 @@ function beginGegevens() {
     periodes: [],  // { id, naam, start, eind, totaal }
     uitgaven: [],  // { id, periodeId, datum, bedrag, omschrijving }
     banen: banen.map((naam, i) => ({ id: 'baan' + (i + 2), naam: naam, uurloon: 600, functie: '', plaats: '', notitie: '' })),
-    diensten: []   // { id, baanId, datum, start, eind, pauze, uurloon }
+    diensten: [],  // { id, baanId, datum, start, eind, pauze, uurloon }
+    klok: null     // { baanId, start } zolang je bent ingeklokt
   };
 }
 
@@ -77,6 +78,9 @@ function vulAan(gegevens) {
       d.uurloon = baan ? baan.uurloon : 0;
     }
   }
+
+  // De klok loopt alleen als er een baan en een begintijd bij staan.
+  if (!gegevens.klok || !gegevens.klok.baanId || !gegevens.klok.start) gegevens.klok = null;
 
   gegevens.versie = 2;
   return gegevens;
@@ -333,7 +337,7 @@ const titel = document.getElementById('titel');
 const dialoog = document.getElementById('dialoog');
 const melding = document.getElementById('melding');
 
-const TITELS = { uitgaven: 'Uitgaven', uren: 'Uren', admin: 'Admin', meer: 'Meer' };
+const TITELS = { uitgaven: 'Uitgaven', uren: 'Uren', admin: 'Admin', meer: 'Meer', dag: 'Jouw dag' };
 
 function teken() {
   const open = beeld.tab === 'uitgaven' ? periodeVan(beeld.periodeId) : null;
@@ -352,6 +356,7 @@ function teken() {
   if (beeld.tab === 'uren') scherm.innerHTML = tekenUren();
   if (beeld.tab === 'admin') scherm.innerHTML = tekenAdmin();
   if (beeld.tab === 'meer') scherm.innerHTML = tekenMeer();
+  if (beeld.tab === 'dag') scherm.innerHTML = tekenDag();
 }
 
 // Overzicht: elke periode is een mapje waar je op kunt tikken.
@@ -498,7 +503,7 @@ function tekenUren() {
   const maandNaam = naarDatum(maand + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
   const diensten = data.diensten.filter(d => d.datum.slice(0, 7) === maand);
   const totaal = telOp(diensten);
-  let html = '';
+  let html = klokKaart();
 
   // Deze week, alleen zichtbaar als je naar de huidige maand kijkt.
   if (maand === vandaag().slice(0, 7)) {
@@ -606,7 +611,7 @@ function dagBalken(periode, van, tot) {
         <div class="zacht">${datumKort(dag)}${dag === vandaag() ? ', vandaag' : ''}</div>
         <div class="balk ${over < 0 ? 'fout' : ''}"><span style="width:${deel}%"></span></div>
         ${regels}
-        <button class="knop-klein" data-actie="uitgave-op-dag" data-id="${dag}">Uitgave toevoegen</button>
+        <button class="knop-klein" data-actie="uitgave-op-dag" data-id="${dag}" data-periode="${periode.id}">Uitgave toevoegen</button>
       </section>`;
   }
   return html;
@@ -691,7 +696,8 @@ function meldingenKaart() {
 }
 
 function tekenMeer() {
-  return weekKaart() + meldingenKaart() + `
+  return `<button class="knop hoofd" data-actie="dag-open" style="margin-bottom:12px">Jouw dag invullen</button>`
+    + weekKaart() + meldingenKaart() + applePayKaart() + `
     <section class="kaart">
       <h2>Back-up</h2>
       <p class="zacht">Je gegevens staan alleen op dit toestel. Bewaar af en toe een back-up, bijvoorbeeld in Bestanden of in je mail.</p>
@@ -769,10 +775,10 @@ function openVenster(html, bijOpslaan, bijVerwijderen) {
 }
 
 // opDatum is de dag die al is ingevuld als je op een dagbalk tikt.
-function vensterUitgave(id, opDatum) {
+function vensterUitgave(id, opDatum, periodeId) {
   const bestaand = id ? data.uitgaven.find(u => u.id === id) : null;
   // Een nieuwe uitgave komt in de periode die je open hebt staan.
-  const periode = periodeVan(bestaand ? bestaand.periodeId : beeld.periodeId);
+  const periode = periodeVan(bestaand ? bestaand.periodeId : (periodeId || beeld.periodeId));
   if (!bestaand && !periode) return;
 
   // Staat vandaag in de periode, dan staat vandaag voor. Anders de dichtstbijzijnde dag.
@@ -1062,6 +1068,375 @@ async function zetBackupTerug(bestand) {
 }
 
 
+/* ---------- Snel invullen ---------- */
+
+// Periodes die vandaag lopen.
+function lopendePeriodes() {
+  const nu = vandaag();
+  return data.periodes.filter(p => p.start <= nu && nu <= p.eind);
+}
+
+// Haalt uit een regel als "4,50 koffie" het bedrag en de omschrijving.
+// Staat er een getal met komma in, dan is dat het bedrag ("2 broodjes 7,50").
+function leesRegel(tekst) {
+  const schoon = String(tekst || '').replace(/€|euro/gi, ' ');
+  const gevonden = schoon.match(/\d+[.,]\d{1,2}/) || schoon.match(/\d+/);
+  if (!gevonden) return null;
+  const bedrag = leesBedrag(gevonden[0]);
+  if (!bedrag) return null;
+  let rest = (schoon.slice(0, gevonden.index) + ' ' + schoon.slice(gevonden.index + gevonden[0].length))
+    .replace(/\s+/g, ' ').trim().slice(0, 60);
+  rest = rest.charAt(0).toUpperCase() + rest.slice(1);
+  return { bedrag: bedrag, omschrijving: rest };
+}
+
+// Je favorieten: wat je het vaakst hebt ingevuld, met het bedrag erbij.
+function favorieten() {
+  const telling = new Map();
+  data.uitgaven.forEach((u, volgnummer) => {
+    if (!u.omschrijving) return;
+    const sleutel = u.omschrijving.toLowerCase() + '|' + u.bedrag;
+    const favoriet = telling.get(sleutel) || { omschrijving: u.omschrijving, bedrag: u.bedrag, aantal: 0, laatst: 0 };
+    favoriet.aantal += 1;
+    favoriet.laatst = volgnummer;
+    telling.set(sleutel, favoriet);
+  });
+  return Array.from(telling.values())
+    .sort((a, b) => b.aantal - a.aantal || b.laatst - a.laatst)
+    .slice(0, 6);
+}
+
+// Het venster achter de plusknop: een favoriet aantikken of een regel typen.
+function vensterSnel() {
+  const lopend = lopendePeriodes();
+  if (!lopend.length) {
+    beeld.tab = 'uitgaven';
+    beeld.periodeId = null;
+    teken();
+    toonMelding('Maak eerst een periode die vandaag loopt.', 'let-op');
+    return;
+  }
+  const standaard = lopend.find(p => p.id === beeld.periodeId) || lopend[0];
+  const favs = favorieten();
+
+  let html = `<h2>Snel toevoegen</h2>`;
+  if (favs.length) {
+    html += `<div class="chips">` + favs.map(f => `
+      <button type="button" class="chip" data-regel="${veilig(bedragVoorVeld(f.bedrag) + ' ' + f.omschrijving)}">
+        ${veilig(f.omschrijving)} <span>${euro(f.bedrag)}</span>
+      </button>`).join('') + `</div>`;
+  }
+  html += `
+    <label>Bedrag en waarvoor
+      <input name="regel" autocomplete="off" autocapitalize="off" enterkeyhint="done" placeholder="4,50 koffie">
+    </label>`;
+  if (lopend.length > 1) {
+    html += `<label>Periode<select name="periode">` + lopend.map(p =>
+      `<option value="${p.id}" ${p.id === standaard.id ? 'selected' : ''}>${veilig(naamVan(p))}</option>`).join('') + `</select></label>`;
+  }
+  html += `<p class="hulp">De uitgave komt op vandaag te staan${favs.length ? '. Tik op een favoriet om hem meteen toe te voegen' : ''}.</p>`;
+
+  const formulier = openVenster(html, velden => {
+    const regel = leesRegel(velden.regel);
+    if (!regel) return 'Typ een bedrag, bijvoorbeeld 4,50 koffie.';
+    const periode = periodeVan(velden.periode) || standaard;
+    const voor = standVan(periode).uitVandaag;
+    data.uitgaven.push({ id: nieuwId(), periodeId: periode.id, datum: vandaag(), bedrag: regel.bedrag, omschrijving: regel.omschrijving });
+    return () => {
+      toonMelding('Toegevoegd: ' + euro(regel.bedrag) + (regel.omschrijving ? ' ' + regel.omschrijving : ''));
+      waarschuwBijDagmax(periode, voor);
+    };
+  });
+
+  for (const chip of dialoog.querySelectorAll('.chip')) {
+    chip.addEventListener('click', () => {
+      formulier.elements.regel.value = chip.dataset.regel;
+      formulier.requestSubmit();
+    });
+  }
+  formulier.elements.regel.focus();
+}
+
+
+/* ---------- Inklokken en uitklokken ---------- */
+
+function tijdTekst(moment) {
+  return tweeCijfers(moment.getHours()) + ':' + tweeCijfers(moment.getMinutes());
+}
+
+function urenEnMinuten(minuten) {
+  return Math.floor(minuten / 60) + ' u ' + tweeCijfers(minuten % 60) + ' min';
+}
+
+// De kaart met de klok. Ben je ingeklokt, dan zie je hoe lang je bezig bent.
+function klokKaart() {
+  if (!data.banen.length) return '';
+
+  if (data.klok) {
+    const baan = baanVan(data.klok.baanId);
+    const sinds = new Date(data.klok.start);
+    const minuten = Math.max(0, Math.round((Date.now() - sinds.getTime()) / 60000));
+    return `
+      <section class="kaart held">
+        <h2>Ingeklokt</h2>
+        <div class="groot">${urenEnMinuten(minuten)}</div>
+        <div class="zacht">${veilig(baan ? baan.naam : 'Onbekende baan')}, sinds ${tijdTekst(sinds)}${datumTekst(sinds) !== vandaag() ? ' op ' + datumKort(datumTekst(sinds)) : ''}</div>
+        <button class="knop" data-actie="klok-uit" style="margin-top:16px">Uitklokken</button>
+        <button class="knop-klein" data-actie="klok-stop">Toch niet gewerkt</button>
+      </section>`;
+  }
+
+  const laatste = data.diensten[data.diensten.length - 1];
+  const gekozen = laatste && baanVan(laatste.baanId) ? laatste.baanId : data.banen[0].id;
+  const keuzes = data.banen.map(b =>
+    `<option value="${b.id}" ${b.id === gekozen ? 'selected' : ''}>${veilig(b.naam)}</option>`).join('');
+  return `
+    <section class="kaart">
+      <h2>Klok</h2>
+      <label>Baan<select id="klok-baan">${keuzes}</select></label>
+      <button class="knop hoofd" data-actie="klok-in">Inklokken</button>
+    </section>`;
+}
+
+function klokIn() {
+  const keuze = document.getElementById('klok-baan');
+  const baan = baanVan(keuze ? keuze.value : '');
+  if (!baan) return;
+  data.klok = { baanId: baan.id, start: new Date().toISOString() };
+  bewaar();
+  teken();
+  toonMelding('Ingeklokt bij ' + baan.naam + '.');
+}
+
+// Uitklokken maakt van de gelopen tijd een dienst.
+function klokUit() {
+  if (!data.klok) return;
+  const start = new Date(data.klok.start);
+  const nu = new Date();
+  const minuten = Math.round((nu.getTime() - start.getTime()) / 60000);
+  const baan = baanVan(data.klok.baanId);
+  data.klok = null;
+
+  if (!baan || minuten < 1) {
+    bewaar();
+    teken();
+    toonMelding('Korter dan een minuut: er is niets opgeslagen.', 'let-op');
+    return;
+  }
+
+  const dienst = {
+    id: nieuwId(),
+    baanId: baan.id,
+    datum: datumTekst(start),
+    start: tijdTekst(start),
+    eind: tijdTekst(nu),
+    pauze: 0,
+    uurloon: baan.uurloon
+  };
+  data.diensten.push(dienst);
+  beeld.maand = dienst.datum.slice(0, 7);
+  bewaar();
+  teken();
+
+  if (minuten > 16 * 60) {
+    // Zo lang werk je niet: waarschijnlijk vergeten uit te klokken.
+    toonMelding('Je was lang ingeklokt. Controleer de eindtijd.', 'let-op');
+    vensterDienst(dienst.id);
+  } else {
+    toonMelding('Dienst opgeslagen: ' + urenTekst(duurVan(dienst)) + ' bij ' + baan.naam + '.');
+  }
+}
+
+function klokStop() {
+  data.klok = null;
+  bewaar();
+  teken();
+  toonMelding('De klok is gestopt, er is niets opgeslagen.');
+}
+
+
+/* ---------- Jouw dag ---------- */
+
+// Het scherm dat opent vanuit de avondmelding: alles van vandaag bij elkaar.
+function tekenDag() {
+  const nu = vandaag();
+  const lopend = lopendePeriodes();
+  let html = `<h2 class="tussenkop" style="margin-top:6px">Uitgaven van vandaag</h2>`;
+
+  if (!lopend.length) {
+    html += `
+      <section class="kaart">
+        <p>Er loopt vandaag geen periode. Maak er een aan om je uitgaven bij te houden.</p>
+        <button class="knop" data-actie="periode-nieuw">Periode toevoegen</button>
+      </section>`;
+  } else {
+    for (const periode of lopend) {
+      if (lopend.length > 1) html += `<p class="zacht" style="padding:0 6px">${veilig(naamVan(periode))}</p>`;
+      html += dagBalken(periode, nu, nu);
+    }
+    html += `<button class="knop hoofd" data-actie="snel">Snel een uitgave toevoegen</button>`;
+  }
+
+  html += `<h2 class="tussenkop">Uren van vandaag</h2>` + klokKaart();
+  const diensten = data.diensten.filter(d => d.datum === nu);
+  if (diensten.length) {
+    html += `<section class="kaart"><ul class="lijst">` + diensten.map(d => {
+      const baan = baanVan(d.baanId);
+      return `
+        <li><button class="regel" data-actie="dienst-wijzig" data-id="${d.id}">
+          <span class="links">
+            <span class="naam">${veilig(baan ? baan.naam : 'Onbekende baan')}</span>
+            <span class="zacht">${veilig(d.start)} tot ${veilig(d.eind)}</span>
+          </span>
+          <span class="rechts">${urenTekst(duurVan(d))}</span>
+        </button></li>`;
+    }).join('') + `</ul></section>`;
+  }
+  html += `<button class="knop" data-actie="dienst-nieuw">Dienst met de hand toevoegen</button>`;
+  return html;
+}
+
+function openDag() {
+  beeld.tab = 'dag';
+  beeld.periodeId = null;
+  beeld.week = null;
+  teken();
+  window.scrollTo(0, 0);
+}
+
+
+/* ---------- Apple Pay ----------
+   Betaal je met Apple Pay, dan kan de app Opdrachten op je iPhone het bedrag
+   en de winkel doorsturen naar de verzender. LuCash haalt ze daar op zodra je
+   de app opent en zet ze bij je uitgaven. De koppelcode is je persoonlijke
+   sleutel: alleen wie die code kent, kan betalingen insturen of ophalen. */
+
+const KOPPEL_VLAG = 'lucash-koppelcode';
+
+function koppelcode() {
+  try {
+    return localStorage.getItem(KOPPEL_VLAG) || '';
+  } catch (fout) {
+    return '';
+  }
+}
+
+async function vraagServer(pad, inhoud) {
+  const reactie = await fetch(MELDINGEN_SERVER + pad, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(inhoud)
+  });
+  const uitkomst = await reactie.json().catch(() => ({}));
+  if (!reactie.ok || uitkomst.ok === false) throw new Error(uitkomst.fout || 'De verzender gaf een fout');
+  return uitkomst;
+}
+
+function applePayKaart() {
+  if (!MELDINGEN_SERVER) return '';
+  const code = koppelcode();
+  if (!code) {
+    return `
+      <section class="kaart">
+        <h2>Apple Pay</h2>
+        <p class="zacht">Laat betalingen met Apple Pay vanzelf in LuCash verschijnen. Het bedrag en de winkel gaan dan via de verzender naar deze app.</p>
+        <button class="knop hoofd" data-actie="applepay-aan">Koppeling maken</button>
+      </section>`;
+  }
+  return `
+    <section class="kaart">
+      <h2>Apple Pay</h2>
+      <p class="zacht">De koppeling staat klaar. Stel hem een keer in met de app Opdrachten:</p>
+      <ol class="stappen">
+        <li>Open Opdrachten, ga naar Automatisering en tik op de plus.</li>
+        <li>Kies Transactie, vink je pas aan, kies Direct uitvoeren en tik op Volgende.</li>
+        <li>Kies Nieuwe lege automatisering en voeg de taak "Haal inhoud van URL op" toe.</li>
+        <li>Plak bij URL het adres hieronder. Tik op het pijltje en zet Methode op POST.</li>
+        <li>Kies bij Aanvraagtekst JSON en voeg drie velden toe: <b>code</b> (tekst, plak de code hieronder), <b>bedrag</b> (kies Opdrachtinvoer en dan Bedrag) en <b>winkel</b> (kies Opdrachtinvoer en dan Verkoper).</li>
+        <li>Tik op Gereed.</li>
+      </ol>
+      <button class="knop" data-actie="applepay-adres">Kopieer het adres</button>
+      <button class="knop" data-actie="applepay-code">Kopieer de code</button>
+      <button class="knop" data-actie="applepay-haal">Betalingen nu ophalen</button>
+      <button class="knop gevaar" data-actie="applepay-uit">Koppeling verbreken</button>
+    </section>`;
+}
+
+async function maakKoppeling() {
+  try {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const code = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+    await vraagServer('/koppel', { code: code });
+    localStorage.setItem(KOPPEL_VLAG, code);
+    teken();
+    toonMelding('De koppeling is gemaakt. Volg nu de stappen.');
+  } catch (fout) {
+    toonMelding('De koppeling maken is niet gelukt. Probeer het opnieuw met internet aan.', 'fout');
+  }
+}
+
+async function verbreekKoppeling() {
+  const code = koppelcode();
+  localStorage.removeItem(KOPPEL_VLAG);
+  teken();
+  try {
+    await vraagServer('/ontkoppel', { code: code });
+  } catch (fout) {
+    // Lukt dit niet, dan verloopt de koppeling bij de verzender vanzelf.
+  }
+  toonMelding('De koppeling is verbroken. Verwijder ook de automatisering in Opdrachten.');
+}
+
+async function kopieer(tekst, wat) {
+  try {
+    await navigator.clipboard.writeText(tekst);
+    toonMelding(wat + ' gekopieerd.');
+  } catch (fout) {
+    prompt('Kopieer deze tekst:', tekst);
+  }
+}
+
+// Haalt betalingen op die via Apple Pay zijn binnengekomen en zet ze bij je uitgaven.
+// Met hardop = true krijg je ook een melding als er niets nieuws is.
+let bezigMetOphalen = false;
+
+async function haalBetalingenOp(hardop) {
+  const code = koppelcode();
+  if (!code || !MELDINGEN_SERVER || bezigMetOphalen) return;
+  bezigMetOphalen = true;
+  try {
+    const uitkomst = await vraagServer('/betalingen', { code: code });
+    const betalingen = Array.isArray(uitkomst.betalingen) ? uitkomst.betalingen : [];
+    let aantal = 0;
+    for (const betaling of betalingen) {
+      const bedrag = Math.round(Number(betaling.bedrag));
+      const datum = isDatum(betaling.datum) ? betaling.datum : vandaag();
+      if (!(bedrag > 0)) continue;
+      const periode = data.periodes.find(p => p.start <= datum && datum <= p.eind);
+      data.uitgaven.push({
+        id: nieuwId(),
+        periodeId: periode ? periode.id : null,
+        datum: datum,
+        bedrag: bedrag,
+        omschrijving: String(betaling.winkel || 'Apple Pay').slice(0, 60)
+      });
+      aantal += 1;
+    }
+    if (aantal) {
+      bewaar();
+      if (!dialoog.open) teken();
+      toonMelding(aantal === 1 ? '1 betaling met Apple Pay toegevoegd.' : aantal + ' betalingen met Apple Pay toegevoegd.');
+    } else if (hardop) {
+      toonMelding('Er zijn geen nieuwe betalingen.');
+    }
+  } catch (fout) {
+    if (hardop) toonMelding('Ophalen is niet gelukt. Probeer het opnieuw met internet aan.', 'fout');
+  } finally {
+    bezigMetOphalen = false;
+  }
+}
+
+
 /* ---------- Meldingen op je telefoon ---------- */
 
 // De verzender van de meldingen (zie projecten/lucash-meldingen in het Mainframe).
@@ -1162,7 +1537,7 @@ const ACTIES = {
   'periode-sluit': () => { beeld.periodeId = null; teken(); window.scrollTo(0, 0); },
   'week-open': maandag => { beeld.week = maandag; teken(); window.scrollTo(0, 0); },
   'week-sluit': () => { beeld.week = null; teken(); window.scrollTo(0, 0); },
-  'uitgave-op-dag': datum => vensterUitgave(null, datum),
+  'uitgave-op-dag': (datum, extra) => vensterUitgave(null, datum, extra.periode),
   'periode-wijzig': id => vensterPeriode(id),
   'dienst-nieuw': () => vensterDienst(),
   'dienst-wijzig': id => vensterDienst(id),
@@ -1174,12 +1549,22 @@ const ACTIES = {
   'backup-kiezen': () => document.getElementById('backup-bestand').click(),
   'melding-aan': () => zetMeldingenAan(),
   'melding-uit': () => zetMeldingenUit(),
-  'melding-test': () => stuurTestmelding()
+  'melding-test': () => stuurTestmelding(),
+  'snel': () => vensterSnel(),
+  'dag-open': () => openDag(),
+  'klok-in': () => klokIn(),
+  'klok-uit': () => klokUit(),
+  'klok-stop': () => klokStop(),
+  'applepay-aan': () => maakKoppeling(),
+  'applepay-uit': () => verbreekKoppeling(),
+  'applepay-adres': () => kopieer(MELDINGEN_SERVER + '/betaling', 'Het adres is'),
+  'applepay-code': () => kopieer(koppelcode(), 'De code is'),
+  'applepay-haal': () => haalBetalingenOp(true)
 };
 
 scherm.addEventListener('click', gebeurtenis => {
   const knop = gebeurtenis.target.closest('[data-actie]');
-  if (knop && ACTIES[knop.dataset.actie]) ACTIES[knop.dataset.actie](knop.dataset.id);
+  if (knop && ACTIES[knop.dataset.actie]) ACTIES[knop.dataset.actie](knop.dataset.id, knop.dataset);
 });
 
 scherm.addEventListener('change', gebeurtenis => {
@@ -1206,8 +1591,30 @@ dialoog.addEventListener('click', gebeurtenis => {
 
 // Om middernacht begint een nieuwe dag: ververs als je de app weer opent.
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !dialoog.open) teken();
+  if (document.hidden) return;
+  if (!dialoog.open) teken();
+  haalBetalingenOp(false);
 });
+
+// De plusknop rechtsonder: snel een uitgave toevoegen, vanaf elk scherm.
+document.getElementById('plus').addEventListener('click', () => vensterSnel());
+
+// Ben je ingeklokt, dan loopt de teller op het scherm mee.
+setInterval(() => {
+  if (data.klok && !document.hidden && !dialoog.open && (beeld.tab === 'uren' || beeld.tab === 'dag')) teken();
+}, 30000);
+
+// Tik je op een melding terwijl de app al open staat, dan stuurt de
+// service worker door waar je heen moet.
+function gaNaar(doel) {
+  if (doel === '#dag') openDag();
+  if (doel === '#week') { beeld.tab = 'meer'; teken(); window.scrollTo(0, 0); }
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', gebeurtenis => {
+    if (gebeurtenis.data && gebeurtenis.data.naar) gaNaar(gebeurtenis.data.naar);
+  });
+}
 
 // Zorgt dat de app ook zonder internet opent (zie sw.js).
 if ('serviceWorker' in navigator) {
@@ -1215,9 +1622,14 @@ if ('serviceWorker' in navigator) {
 }
 
 // Tik je op de zondagmelding, dan opent de app meteen bij het weekoverzicht.
+if (location.hash === '#dag') {
+  beeld.tab = 'dag';
+  history.replaceState(null, '', location.pathname);
+}
 if (location.hash === '#week') {
   beeld.tab = 'meer';
   history.replaceState(null, '', location.pathname);
 }
 
 teken();
+haalBetalingenOp(false);
