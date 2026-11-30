@@ -1389,6 +1389,7 @@ function applePayKaart() {
       <button class="knop" data-actie="applepay-adres">Kopieer het adres</button>
       <button class="knop" data-actie="applepay-code">Kopieer de code</button>
       <button class="knop" data-actie="applepay-haal">Betalingen nu ophalen</button>
+      <button class="knop" data-actie="applepay-proef">Proefbetaling sturen</button>
       <button class="knop gevaar" data-actie="applepay-uit">Koppeling verbreken</button>
     </section>`;
 }
@@ -1418,6 +1419,18 @@ async function verbreekKoppeling() {
     // Lukt dit niet, dan verloopt de koppeling bij de verzender vanzelf.
   }
   toonMelding('De koppeling is verbroken. Verwijder ook de automatisering in Opdrachten.');
+}
+
+// Doet alsof er een betaling van 1,23 euro binnenkomt, om de koppeling te
+// testen zonder echt te betalen. Sluit de app direct daarna: de melding komt
+// alleen als de app niet in beeld is.
+async function stuurProefbetaling() {
+  try {
+    await vraagServer('/betaling', { code: koppelcode(), bedrag: '1,23', winkel: 'Proefbetaling' });
+    toonMelding('Proefbetaling verstuurd. Sluit de app nu om de melding te zien.');
+  } catch (fout) {
+    toonMelding('De proefbetaling is niet gelukt. Probeer het opnieuw met internet aan.', 'fout');
+  }
 }
 
 async function kopieer(tekst, wat) {
@@ -1594,7 +1607,8 @@ const ACTIES = {
   'applepay-uit': () => verbreekKoppeling(),
   'applepay-adres': () => kopieer(MELDINGEN_SERVER + '/betaling', 'Het adres is'),
   'applepay-code': () => kopieer(koppelcode(), 'De code is'),
-  'applepay-haal': () => haalBetalingenOp(true)
+  'applepay-haal': () => haalBetalingenOp(true),
+  'applepay-proef': () => stuurProefbetaling()
 };
 
 scherm.addEventListener('click', gebeurtenis => {
