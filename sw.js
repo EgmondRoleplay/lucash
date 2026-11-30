@@ -45,3 +45,37 @@ self.addEventListener('fetch', gebeurtenis => {
       .catch(() => caches.match(verzoek, { ignoreSearch: true }).then(kopie => kopie || caches.match('index.html')))
   );
 });
+
+
+/* ---------- Meldingen ----------
+   De verzender stuurt elke avond een leeg seintje. Hier wordt daar de
+   melding van gemaakt. De tekst staat dus in de app en niet bij de verzender. */
+
+self.addEventListener('push', gebeurtenis => {
+  const zondag = new Date().getDay() === 0;
+  const titel = zondag ? 'Je weekoverzicht staat klaar' : 'Vul je dag in';
+  const tekst = zondag
+    ? 'Bekijk wat je deze week hebt uitgegeven en verdiend, en vul vandaag nog in.'
+    : 'Zet je uitgaven en uren van vandaag in LuCash.';
+  gebeurtenis.waitUntil(self.registration.showNotification(titel, {
+    body: tekst,
+    icon: 'icons/icon-180.png',
+    badge: 'icons/icon-180.png',
+    tag: 'lucash-dag',
+    data: { naar: zondag ? '#week' : '' }
+  }));
+});
+
+// Tik je op de melding, dan opent de app.
+self.addEventListener('notificationclick', gebeurtenis => {
+  gebeurtenis.notification.close();
+  const naar = (gebeurtenis.notification.data && gebeurtenis.notification.data.naar) || '';
+  gebeurtenis.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(vensters => {
+      for (const venster of vensters) {
+        if ('focus' in venster) return venster.focus();
+      }
+      return self.clients.openWindow('./' + naar);
+    })
+  );
+});

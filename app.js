@@ -654,8 +654,44 @@ function tekenAdmin() {
   return html;
 }
 
-function tekenMeer() {
+// Weekoverzicht: wat je deze week (maandag tot en met zondag) hebt uitgegeven en verdiend.
+function weekKaart() {
+  const week = dezeWeek();
+  const inWeek = item => week.start <= item.datum && item.datum <= week.eind;
+  const uitgegeven = data.uitgaven.filter(inWeek).reduce((som, u) => som + u.bedrag, 0);
+  const gewerkt = telOp(data.diensten.filter(inWeek));
   return `
+    <section class="kaart" id="weekoverzicht">
+      <h2>Deze week, week ${weekNummer(week.start)}</h2>
+      <div class="mapje-rij"><span>Uitgegeven</span><strong>${euro(uitgegeven)}</strong></div>
+      <div class="mapje-rij"><span>Gewerkt</span><strong>${urenTekst(gewerkt.minuten)}</strong></div>
+      <div class="mapje-rij"><span>Verdiend</span><strong>${euro(gewerkt.bedrag)}</strong></div>
+      <div class="zacht" style="margin-top:8px">${datumKort(week.start)} tot en met ${datumKort(week.eind)}</div>
+    </section>`;
+}
+
+// Het blokje waarmee je de meldingen op je telefoon aan- en uitzet.
+function meldingenKaart() {
+  let inhoud;
+  if (!MELDINGEN_SERVER || !MELDINGEN_SLEUTEL) {
+    inhoud = `<p class="zacht">Meldingen zijn nog niet ingesteld.</p>`;
+  } else if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    inhoud = `<p class="zacht">Meldingen werken alleen als je de app opent via het icoon op je beginscherm.</p>`;
+  } else if (meldingenAan()) {
+    inhoud = `
+      <p class="zacht">Meldingen staan aan. Je krijgt elke avond om 19:00 uur een herinnering, en op zondag een seintje dat je weekoverzicht klaarstaat.</p>
+      <button class="knop" data-actie="melding-test">Testmelding sturen</button>
+      <button class="knop gevaar" data-actie="melding-uit">Meldingen uitzetten</button>`;
+  } else {
+    inhoud = `
+      <p class="zacht">Krijg elke avond om 19:00 uur een herinnering om je uitgaven en uren in te vullen, en op zondag een seintje dat je weekoverzicht klaarstaat.</p>
+      <button class="knop hoofd" data-actie="melding-aan">Meldingen aanzetten</button>`;
+  }
+  return `<section class="kaart"><h2>Meldingen</h2>${inhoud}</section>`;
+}
+
+function tekenMeer() {
+  return weekKaart() + meldingenKaart() + `
     <section class="kaart">
       <h2>Back-up</h2>
       <p class="zacht">Je gegevens staan alleen op dit toestel. Bewaar af en toe een back-up, bijvoorbeeld in Bestanden of in je mail.</p>
@@ -1026,6 +1062,88 @@ async function zetBackupTerug(bestand) {
 }
 
 
+/* ---------- Meldingen op je telefoon ---------- */
+
+// De verzender van de meldingen (zie projecten/lucash-meldingen in het Mainframe).
+// Beide waarden komen uit het script scripts/lucash_meldingen_deploy.py.
+// De sleutel is de publieke helft en mag gewoon in de code staan.
+const MELDINGEN_SERVER = 'https://lucash-meldingen.goselinklucas.workers.dev';
+const MELDINGEN_SLEUTEL = 'BKD40S-hY0Vgv4QIkoD0aYyaQuUI9La4YQ5t4BGCBfO3aEfuhCKulBKBeX_wQyfKu_iMr0i2JAjt-Of8aSr5Ot0';
+
+// Hier onthoudt de app op dit toestel of de meldingen aan staan.
+const MELDINGEN_VLAG = 'lucash-meldingen';
+
+function meldingenAan() {
+  try {
+    return Boolean(localStorage.getItem(MELDINGEN_VLAG));
+  } catch (fout) {
+    return false;
+  }
+}
+
+function sleutelAlsBytes(tekst) {
+  const base64 = (tekst + '='.repeat((4 - tekst.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(base64), teken => teken.charCodeAt(0));
+}
+
+async function vraagVerzender(pad, adres) {
+  const reactie = await fetch(MELDINGEN_SERVER + pad, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ endpoint: adres })
+  });
+  const uitkomst = await reactie.json().catch(() => ({}));
+  if (!reactie.ok || uitkomst.ok === false) throw new Error(uitkomst.fout || 'De verzender gaf een fout');
+  return uitkomst;
+}
+
+async function zetMeldingenAan() {
+  try {
+    // Dit toont de vraag van je iPhone of LuCash meldingen mag sturen.
+    const toestemming = await Notification.requestPermission();
+    if (toestemming !== 'granted') {
+      toonMelding('Je hebt meldingen niet toegestaan. Zet ze aan bij Instellingen, Meldingen, LuCash.', 'let-op');
+      return;
+    }
+    const werker = await navigator.serviceWorker.ready;
+    const abonnement = await werker.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: sleutelAlsBytes(MELDINGEN_SLEUTEL)
+    });
+    await vraagVerzender('/aanmelden', abonnement.endpoint);
+    localStorage.setItem(MELDINGEN_VLAG, abonnement.endpoint);
+    teken();
+    toonMelding('Meldingen staan aan.');
+  } catch (fout) {
+    toonMelding('Aanzetten is niet gelukt. Probeer het opnieuw met internet aan.', 'fout');
+  }
+}
+
+async function zetMeldingenUit() {
+  const adres = localStorage.getItem(MELDINGEN_VLAG);
+  localStorage.removeItem(MELDINGEN_VLAG);
+  teken();
+  try {
+    const werker = await navigator.serviceWorker.ready;
+    const abonnement = await werker.pushManager.getSubscription();
+    if (abonnement) await abonnement.unsubscribe();
+    if (adres) await vraagVerzender('/afmelden', adres);
+  } catch (fout) {
+    // Lukt afmelden niet, dan ruimt de verzender het later zelf op.
+  }
+  toonMelding('Meldingen staan uit.');
+}
+
+async function stuurTestmelding() {
+  try {
+    await vraagVerzender('/test', localStorage.getItem(MELDINGEN_VLAG));
+    toonMelding('Testmelding verstuurd. Sluit de app om hem te zien binnenkomen.');
+  } catch (fout) {
+    toonMelding('De testmelding is niet gelukt. Zet de meldingen uit en weer aan.', 'fout');
+  }
+}
+
+
 /* ---------- 8. Opstarten en klikken afhandelen ---------- */
 
 function schuifMaand(stap) {
@@ -1053,7 +1171,10 @@ const ACTIES = {
   'maand-terug': () => schuifMaand(-1),
   'maand-verder': () => schuifMaand(1),
   'backup-maken': () => maakBackup(),
-  'backup-kiezen': () => document.getElementById('backup-bestand').click()
+  'backup-kiezen': () => document.getElementById('backup-bestand').click(),
+  'melding-aan': () => zetMeldingenAan(),
+  'melding-uit': () => zetMeldingenUit(),
+  'melding-test': () => stuurTestmelding()
 };
 
 scherm.addEventListener('click', gebeurtenis => {
@@ -1091,6 +1212,12 @@ document.addEventListener('visibilitychange', () => {
 // Zorgt dat de app ook zonder internet opent (zie sw.js).
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// Tik je op de zondagmelding, dan opent de app meteen bij het weekoverzicht.
+if (location.hash === '#week') {
+  beeld.tab = 'meer';
+  history.replaceState(null, '', location.pathname);
 }
 
 teken();
