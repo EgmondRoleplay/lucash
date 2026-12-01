@@ -33,7 +33,7 @@ function beginGegevens() {
     uitgaven: [],  // { id, periodeId, datum, bedrag, omschrijving }
     banen: banen.map((naam, i) => ({ id: 'baan' + (i + 2), naam: naam, uurloon: 600, functie: '', plaats: '', notitie: '' })),
     diensten: [],  // { id, baanId, datum, start, eind, pauze, uurloon }
-    klok: null,    // { baanId, start } zolang je bent ingeklokt
+    klok: null,    // { baanId, start } zolang je bent ingeklokt; bij stage { stage: true, start }
     spaardoelen: [], // { id, naam, doel, gespaard }
     notities: [],   // { id, tekst, tijd }
     stage: [],      // { id, datum, start, eind, pauze, notitie }
@@ -86,7 +86,7 @@ function vulAan(gegevens) {
   if (!(gegevens.stageDoel > 0)) gegevens.stageDoel = 0;
 
   // De klok loopt alleen als er een baan en een begintijd bij staan.
-  if (!gegevens.klok || !gegevens.klok.baanId || !gegevens.klok.start) gegevens.klok = null;
+  if (!gegevens.klok || !gegevens.klok.start || !(gegevens.klok.baanId || gegevens.klok.stage)) gegevens.klok = null;
 
   gegevens.versie = 2;
   return gegevens;
@@ -517,12 +517,12 @@ function tekenUren() {
       <button data-actie="soort-werk" class="${beeld.urenSoort === 'stage' ? '' : 'actief'}">Werk</button>
       <button data-actie="soort-stage" class="${beeld.urenSoort === 'stage' ? 'actief' : ''}">Stage</button>
     </div>`;
-  if (beeld.urenSoort === 'stage') return kiezer + tekenStage();
+  if (beeld.urenSoort === 'stage') return kiezer + (data.klok ? klokKaart() : '') + planningKaart(false, 'stage') + tekenStage();
   const maand = beeld.maand;
   const maandNaam = naarDatum(maand + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
   const diensten = data.diensten.filter(d => d.datum.slice(0, 7) === maand);
   const totaal = telOp(diensten);
-  let html = kiezer + klokKaart() + planningKaart(false);
+  let html = kiezer + klokKaart() + planningKaart(false, 'werk');
 
   // Deze week, alleen zichtbaar als je naar de huidige maand kijkt.
   if (maand === vandaag().slice(0, 7)) {
@@ -1143,7 +1143,8 @@ function tekenStage() {
         <div class="middel">${urenTekst(minutenVanLijst(data.stage.filter(dag => dag.datum.slice(0, 7) === vandaag().slice(0, 7))))}</div>
       </section>
     </div>
-    <button class="knop hoofd" data-actie="stage-nieuw">Stagedag toevoegen</button>
+    ${data.klok ? '' : '<button class="knop hoofd" data-actie="klok-in-stage">Inklokken voor stage</button>'}
+    <button class="knop${data.klok ? ' hoofd' : ''}" data-actie="stage-nieuw">Stagedag met de hand toevoegen</button>
     <button class="knop-klein" data-actie="stage-doel">${data.stageDoel > 0 ? 'Doel aanpassen' : 'Doel instellen'}</button>
     <section class="kaart">
       <div class="maandkiezer">
@@ -1556,7 +1557,7 @@ function klokKaart() {
       <section class="kaart held">
         <h2>Ingeklokt</h2>
         <div class="groot">${urenEnMinuten(minuten)}</div>
-        <div class="zacht">${veilig(baan ? baan.naam : 'Onbekende baan')}, sinds ${tijdTekst(sinds)}${datumTekst(sinds) !== vandaag() ? ' op ' + datumKort(datumTekst(sinds)) : ''}</div>
+        <div class="zacht">${veilig(data.klok.stage ? 'Stage' : (baan ? baan.naam : 'Onbekende baan'))}, sinds ${tijdTekst(sinds)}${datumTekst(sinds) !== vandaag() ? ' op ' + datumKort(datumTekst(sinds)) : ''}</div>
         <button class="knop" data-actie="klok-uit" style="margin-top:16px">Uitklokken</button>
         <button class="knop-klein" data-actie="klok-stop">Toch niet gewerkt</button>
       </section>`;
@@ -1590,6 +1591,10 @@ function klokUit() {
   const start = new Date(data.klok.start);
   const nu = new Date();
   const minuten = Math.round((nu.getTime() - start.getTime()) / 60000);
+  if (data.klok.stage) {
+    klokUitStage(start, nu, minuten);
+    return;
+  }
   const baan = baanVan(data.klok.baanId);
   data.klok = null;
 
@@ -1620,6 +1625,39 @@ function klokUit() {
     vensterDienst(dienst.id);
   } else {
     toonMelding('Dienst opgeslagen: ' + urenTekst(duurVan(dienst)) + ' bij ' + baan.naam + '.');
+  }
+}
+
+function isStage(titel) {
+  return /stage/i.test(String(titel || ''));
+}
+
+function klokInStage() {
+  data.klok = { stage: true, start: new Date().toISOString() };
+  bewaar();
+  teken();
+  toonMelding('Ingeklokt voor stage.');
+}
+
+function klokUitStage(start, nu, minuten) {
+  data.klok = null;
+  if (minuten < 1) {
+    bewaar();
+    teken();
+    toonMelding('Korter dan een minuut: er is niets opgeslagen.', 'let-op');
+    return;
+  }
+  const dag = { id: nieuwId(), datum: datumTekst(start), start: tijdTekst(start), eind: tijdTekst(nu), pauze: 0, notitie: '' };
+  data.stage.push(dag);
+  beeld.urenSoort = 'stage';
+  beeld.maand = dag.datum.slice(0, 7);
+  bewaar();
+  teken();
+  if (minuten > 16 * 60) {
+    toonMelding('Je was lang ingeklokt. Controleer de eindtijd.', 'let-op');
+    vensterStage(dag.id);
+  } else {
+    toonMelding('Stagedag opgeslagen: ' + urenTekst(duurVan(dag)) + '. Tik erop om je pauze in te vullen.');
   }
 }
 
@@ -1932,12 +1970,15 @@ function komendeDiensten() {
 }
 
 // De kaart met je geplande diensten. Met alleenVandaag = true alleen die van vandaag.
-function planningKaart(alleenVandaag) {
+// Met soort = 'werk' of 'stage' zie je alleen die afspraken.
+function planningKaart(alleenVandaag, soort) {
   if (!planning()) return '';
   let lijst = komendeDiensten();
+  if (soort === 'werk') lijst = lijst.filter(d => !isStage(d.titel));
+  if (soort === 'stage') lijst = lijst.filter(d => isStage(d.titel));
   if (alleenVandaag) lijst = lijst.filter(d => datumTekst(new Date(d.start)) === vandaag());
   if (!lijst.length) {
-    return alleenVandaag ? '' : `
+    return (alleenVandaag || soort === 'stage') ? '' : `
       <section class="kaart">
         <h2>Planning uit je agenda</h2>
         <p class="leeg">Geen diensten gevonden in de komende twee weken.</p>
@@ -1953,7 +1994,7 @@ function planningKaart(alleenVandaag) {
     html += `
       <li><div class="regel">
         <span class="links">
-          <span class="naam">${veilig(baan ? baan.naam : dienst.titel)}</span>
+          <span class="naam">${veilig(isStage(dienst.titel) ? 'Stage' : (baan ? baan.naam : dienst.titel))}</span>
           <span class="zacht">${veilig(datumLang(datumTekst(begin)))}, ${tijden}</span>
         </span>
         ${isVandaag && !data.klok ? `<button class="knop-klein" data-actie="klok-in-plan" data-id="${dienst.start}">Inklokken</button>` : ''}
@@ -1965,6 +2006,10 @@ function planningKaart(alleenVandaag) {
 // Inklokken vanaf een geplande dienst.
 function klokInPlan(start) {
   const dienst = (planning() || []).find(d => String(d.start) === String(start));
+  if (dienst && isStage(dienst.titel)) {
+    klokInStage();
+    return;
+  }
   const baan = dienst ? baanVoorTitel(dienst.titel) : null;
   if (!baan) {
     toonMelding('Ik herken de baan niet. Vul bij Admin in hoe deze baan in je agenda heet.', 'let-op');
@@ -2028,7 +2073,7 @@ function agendaKaart() {
       <section class="kaart">
         <h2>Agenda</h2>
         <p class="zacht">Je agenda is gekoppeld: ${aantal === 1 ? '1 dienst' : aantal + ' diensten'} in de komende twee weken. Je planning staat bij Uren. Staan je meldingen aan, dan krijg je bij het begin van een dienst een herinnering om in te klokken.</p>
-        <p class="zacht">Een afspraak telt als dienst als het woord "werken" erin staat. Bij Admin vul je per baan in hoe die in je agenda heet.</p>
+        <p class="zacht">Een afspraak telt mee als het woord "werken" of "stage" erin staat. Bij Admin vul je per baan in hoe die in je agenda heet.</p>
         <button class="knop" data-actie="agenda-vers">Planning verversen</button>
         <button class="knop gevaar" data-actie="agenda-uit">Agenda ontkoppelen</button>
       </section>`;
@@ -2389,7 +2434,8 @@ const ACTIES = {
   'soort-stage': () => { beeld.urenSoort = 'stage'; teken(); },
   'stage-nieuw': () => vensterStage(),
   'stage-wijzig': id => vensterStage(id),
-  'stage-doel': () => vensterStageDoel()
+  'stage-doel': () => vensterStageDoel(),
+  'klok-in-stage': () => klokInStage()
 };
 
 scherm.addEventListener('click', gebeurtenis => {
