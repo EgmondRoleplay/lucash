@@ -35,7 +35,9 @@ function beginGegevens() {
     diensten: [],  // { id, baanId, datum, start, eind, pauze, uurloon }
     klok: null,    // { baanId, start } zolang je bent ingeklokt
     spaardoelen: [], // { id, naam, doel, gespaard }
-    notities: []    // { id, tekst, tijd }
+    notities: [],   // { id, tekst, tijd }
+    stage: [],      // { id, datum, start, eind, pauze, notitie }
+    stageDoel: 0    // hoeveel uur stage je in totaal moet lopen (0 = geen doel)
   };
 }
 
@@ -53,7 +55,7 @@ function laad() {
 // van de app of een oude back-up.
 function vulAan(gegevens) {
   const basis = beginGegevens();
-  for (const naam of ['periodes', 'uitgaven', 'banen', 'diensten', 'spaardoelen', 'notities']) {
+  for (const naam of ['periodes', 'uitgaven', 'banen', 'diensten', 'spaardoelen', 'notities', 'stage']) {
     if (!Array.isArray(gegevens[naam])) gegevens[naam] = basis[naam];
   }
 
@@ -81,6 +83,8 @@ function vulAan(gegevens) {
     }
   }
 
+  if (!(gegevens.stageDoel > 0)) gegevens.stageDoel = 0;
+
   // De klok loopt alleen als er een baan en een begintijd bij staan.
   if (!gegevens.klok || !gegevens.klok.baanId || !gegevens.klok.start) gegevens.klok = null;
 
@@ -104,7 +108,8 @@ let data = laad();
 // Wat er op dit moment in beeld is.
 // periodeId is gevuld als je een periode hebt opengeklikt.
 // week is de maandag van de week die je binnen die periode hebt opengeklikt.
-const beeld = { tab: 'uitgaven', maand: '', inzichtMaand: '', periodeId: null, week: null };
+// urenSoort is 'werk' of 'stage': wat je op het tabblad Uren bekijkt.
+const beeld = { tab: 'uitgaven', maand: '', urenSoort: 'werk', inzichtMaand: '', periodeId: null, week: null };
 
 
 /* ---------- 2. Hulpfuncties ---------- */
@@ -507,11 +512,17 @@ function perDatum(lijst, waarde, opmaak, regel) {
 
 function tekenUren() {
   if (!beeld.maand) beeld.maand = vandaag().slice(0, 7);
+  const kiezer = `
+    <div class="keuze">
+      <button data-actie="soort-werk" class="${beeld.urenSoort === 'stage' ? '' : 'actief'}">Werk</button>
+      <button data-actie="soort-stage" class="${beeld.urenSoort === 'stage' ? 'actief' : ''}">Stage</button>
+    </div>`;
+  if (beeld.urenSoort === 'stage') return kiezer + tekenStage();
   const maand = beeld.maand;
   const maandNaam = naarDatum(maand + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
   const diensten = data.diensten.filter(d => d.datum.slice(0, 7) === maand);
   const totaal = telOp(diensten);
-  let html = klokKaart() + planningKaart(false);
+  let html = kiezer + klokKaart() + planningKaart(false);
 
   // Deze week, alleen zichtbaar als je naar de huidige maand kijkt.
   if (maand === vandaag().slice(0, 7)) {
@@ -673,12 +684,14 @@ function weekKaart() {
   const inWeek = item => week.start <= item.datum && item.datum <= week.eind;
   const uitgegeven = data.uitgaven.filter(inWeek).reduce((som, u) => som + u.bedrag, 0);
   const gewerkt = telOp(data.diensten.filter(inWeek));
+  const stage = data.stage.filter(inWeek).reduce((som, dag) => som + duurVan(dag), 0);
   return `
     <section class="kaart" id="weekoverzicht">
       <h2>Deze week, week ${weekNummer(week.start)}</h2>
       <div class="mapje-rij"><span>Uitgegeven</span><strong>${euro(uitgegeven)}</strong></div>
       <div class="mapje-rij"><span>Gewerkt</span><strong>${urenTekst(gewerkt.minuten)}</strong></div>
       <div class="mapje-rij"><span>Verdiend</span><strong>${euro(gewerkt.bedrag)}</strong></div>
+      ${data.stage.length ? `<div class="mapje-rij"><span>Stage</span><strong>${urenTekst(stage)}</strong></div>` : ''}
       <div class="zacht" style="margin-top:8px">${datumKort(week.start)} tot en met ${datumKort(week.eind)}</div>
     </section>`;
 }
@@ -1088,6 +1101,134 @@ async function zetBackupTerug(bestand) {
   } catch (fout) {
     toonMelding('Dit bestand is geen geldige back-up.', 'fout');
   }
+}
+
+
+/* ---------- Stage ----------
+   Je stage-uren staan los van je werk: er hoort geen loon bij en ze tellen
+   niet mee in wat je verdient. Je vult elke stagedag zelf in. */
+
+function tekenStage() {
+  const maand = beeld.maand;
+  const maandNaam = naarDatum(maand + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+  const minutenVanLijst = lijst => lijst.reduce((som, dag) => som + duurVan(dag), 0);
+  const week = dezeWeek();
+  const totaal = minutenVanLijst(data.stage);
+  const inMaand = data.stage.filter(dag => dag.datum.slice(0, 7) === maand);
+  const dagen = new Set(data.stage.map(dag => dag.datum)).size;
+
+  let doel = '';
+  if (data.stageDoel > 0) {
+    const doelMinuten = data.stageDoel * 60;
+    const deel = Math.min(100, Math.round(totaal / doelMinuten * 100));
+    doel = `
+        <div class="balk"><span style="width:${deel}%"></span></div>
+        <div class="zacht">${totaal >= doelMinuten ? 'Je hebt je ' + data.stageDoel + ' uur gehaald' : 'van ' + data.stageDoel + ' uur, nog ' + urenTekst(doelMinuten - totaal) + ' te gaan'}</div>`;
+  }
+
+  let html = `
+    <section class="kaart held">
+      <h2>Stage in totaal</h2>
+      <div class="groot">${urenTekst(totaal)}</div>
+      <div class="zacht">${dagen === 1 ? '1 dag' : dagen + ' dagen'} stage gelopen</div>
+      ${doel}
+    </section>
+    <div class="duo">
+      <section class="kaart">
+        <h2>Deze week</h2>
+        <div class="middel">${urenTekst(minutenVanLijst(data.stage.filter(dag => week.start <= dag.datum && dag.datum <= week.eind)))}</div>
+      </section>
+      <section class="kaart">
+        <h2>Deze maand</h2>
+        <div class="middel">${urenTekst(minutenVanLijst(data.stage.filter(dag => dag.datum.slice(0, 7) === vandaag().slice(0, 7))))}</div>
+      </section>
+    </div>
+    <button class="knop hoofd" data-actie="stage-nieuw">Stagedag toevoegen</button>
+    <button class="knop-klein" data-actie="stage-doel">${data.stageDoel > 0 ? 'Doel aanpassen' : 'Doel instellen'}</button>
+    <section class="kaart">
+      <div class="maandkiezer">
+        <button data-actie="maand-terug" aria-label="Vorige maand">&lsaquo;</button>
+        <strong>${veilig(maandNaam)}</strong>
+        <button data-actie="maand-verder" aria-label="Volgende maand">&rsaquo;</button>
+      </div>`;
+
+  if (!inMaand.length) {
+    html += `<p class="leeg">Geen stagedagen in deze maand.</p>`;
+  } else {
+    const lijst = inMaand.slice().sort((a, b) => {
+      if (a.datum !== b.datum) return a.datum < b.datum ? 1 : -1;
+      return a.start < b.start ? 1 : -1;
+    });
+    html += `<div class="mapje-rij" style="margin-bottom:12px"><span>Totaal deze maand</span><strong>${urenTekst(minutenVanLijst(inMaand))}</strong></div>`;
+    html += perDatum(lijst, duurVan, urenTekst, dag => `
+      <button class="regel" data-actie="stage-wijzig" data-id="${dag.id}">
+        <span class="links">
+          <span class="naam">${veilig(dag.notitie || 'Stage')}</span>
+          <span class="zacht">${veilig(dag.start)} tot ${veilig(dag.eind)}${dag.pauze ? ', ' + dag.pauze + ' min pauze' : ''}</span>
+        </span>
+        <span class="rechts">${urenTekst(duurVan(dag))}</span>
+      </button>`);
+  }
+  return html + `</section>`;
+}
+
+function vensterStage(id) {
+  const bestaand = id ? data.stage.find(dag => dag.id === id) : null;
+  // Bij een nieuwe dag staan de tijden van je vorige stagedag voor.
+  const vorige = data.stage[data.stage.length - 1];
+  const html = `
+    <h2>${bestaand ? 'Stagedag aanpassen' : 'Stagedag toevoegen'}</h2>
+    <label>Datum
+      <input name="datum" type="date" value="${bestaand ? bestaand.datum : vandaag()}">
+    </label>
+    <div class="velden-duo">
+      <label>Begin
+        <input name="start" type="time" value="${bestaand ? bestaand.start : (vorige ? vorige.start : '09:00')}">
+      </label>
+      <label>Einde
+        <input name="eind" type="time" value="${bestaand ? bestaand.eind : (vorige ? vorige.eind : '17:00')}">
+      </label>
+    </div>
+    <label>Pauze in minuten
+      <input name="pauze" inputmode="numeric" autocomplete="off" value="${bestaand ? bestaand.pauze : (vorige ? vorige.pauze : 0)}">
+    </label>
+    <label>Wat heb je gedaan
+      <input name="notitie" autocomplete="off" maxlength="80" placeholder="Hoeft niet" value="${bestaand ? veilig(bestaand.notitie || '') : ''}">
+    </label>`;
+
+  openVenster(html, velden => {
+    const tijd = /^\d{2}:\d{2}$/;
+    if (!isDatum(velden.datum)) return 'Kies een datum.';
+    if (!tijd.test(velden.start) || !tijd.test(velden.eind)) return 'Vul een begin- en eindtijd in.';
+    if (!/^\d{1,3}$/.test(velden.pauze.trim() || '0')) return 'Vul de pauze in hele minuten in.';
+    const proef = { start: velden.start, eind: velden.eind, pauze: Number(velden.pauze.trim() || 0) };
+    if (duurVan(proef) <= 0) return 'De pauze is langer dan de dag.';
+
+    const dag = bestaand || { id: nieuwId() };
+    dag.datum = velden.datum;
+    dag.start = proef.start;
+    dag.eind = proef.eind;
+    dag.pauze = proef.pauze;
+    dag.notitie = velden.notitie.trim();
+    if (!bestaand) data.stage.push(dag);
+    beeld.maand = dag.datum.slice(0, 7);
+  }, bestaand ? () => {
+    data.stage = data.stage.filter(dag => dag.id !== bestaand.id);
+  } : null);
+}
+
+function vensterStageDoel() {
+  const html = `
+    <h2>Doel voor je stage</h2>
+    <label>Aantal uren dat je moet lopen
+      <input name="uren" inputmode="numeric" autocomplete="off" placeholder="Bijvoorbeeld 400" value="${data.stageDoel > 0 ? data.stageDoel : ''}">
+    </label>
+    <p class="hulp">Laat het veld leeg als je geen doel wilt.</p>`;
+  openVenster(html, velden => {
+    const invoer = velden.uren.trim();
+    if (invoer && !/^\d{1,5}$/.test(invoer)) return 'Vul een heel aantal uren in, bijvoorbeeld 400.';
+    data.stageDoel = invoer ? Number(invoer) : 0;
+  });
 }
 
 
@@ -2243,7 +2384,12 @@ const ACTIES = {
   'doel-nieuw': () => vensterSpaardoel(),
   'doel-wijzig': id => vensterSpaardoel(id),
   'notitie-nieuw': () => vensterNotitie(),
-  'notitie-wijzig': id => vensterNotitie(id)
+  'notitie-wijzig': id => vensterNotitie(id),
+  'soort-werk': () => { beeld.urenSoort = 'werk'; teken(); },
+  'soort-stage': () => { beeld.urenSoort = 'stage'; teken(); },
+  'stage-nieuw': () => vensterStage(),
+  'stage-wijzig': id => vensterStage(id),
+  'stage-doel': () => vensterStageDoel()
 };
 
 scherm.addEventListener('click', gebeurtenis => {

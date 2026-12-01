@@ -507,6 +507,27 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 .stappen b { color: var(--tekst); }
 
 
+/* De keuze tussen Werk en Stage bovenaan het tabblad Uren */
+.keuze {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: var(--vlak-zacht);
+  border: 1px solid var(--lijn);
+}
+.keuze button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--tekst-zacht);
+  font-weight: 700;
+}
+.keuze button.actief { background: var(--knop); color: var(--knop-tekst); }
+
 /* Een rij per categorie op het scherm Inzicht */
 .soort + .soort { margin-top: 12px; }
 .soort .balk { height: 8px; margin: 6px 0 0; }
