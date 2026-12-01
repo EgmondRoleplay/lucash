@@ -108,6 +108,18 @@ function toon(titel, tekst, tag, naar) {
   });
 }
 
+// De tekst van de zondagmelding: de cijfers van deze week, als de app die kent.
+function weekTekst(stand) {
+  const maandag = new Date();
+  maandag.setDate(maandag.getDate() - ((maandag.getDay() + 6) % 7));
+  const start = maandag.getFullYear() + '-' + String(maandag.getMonth() + 1).padStart(2, '0') + '-' + String(maandag.getDate()).padStart(2, '0');
+  if (!stand || !stand.week || stand.week.start !== start) {
+    return 'Bekijk wat je deze week hebt uitgegeven en verdiend, en vul vandaag nog in.';
+  }
+  const uren = (stand.week.minuten / 60).toLocaleString('nl-NL', { maximumFractionDigits: 1 });
+  return 'Deze week ' + euro(stand.week.uit) + ' uitgegeven, ' + uren + ' uur gewerkt en ' + euro(stand.week.verdiend) + ' verdiend.';
+}
+
 async function maakMelding() {
   const stand = await leesStand();
   const kijk = await kijkBijVerzender(stand);
@@ -148,7 +160,7 @@ async function maakMelding() {
   return toon(
     zondag ? 'Je weekoverzicht staat klaar' : 'Vul je dag in',
     zondag
-      ? 'Bekijk wat je deze week hebt uitgegeven en verdiend, en vul vandaag nog in.'
+      ? weekTekst(stand)
       : 'Zet je uitgaven en uren van vandaag in LuCash.',
     'lucash-dag',
     zondag ? '#week' : '#dag'
