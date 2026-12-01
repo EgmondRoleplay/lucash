@@ -33,7 +33,9 @@ function beginGegevens() {
     uitgaven: [],  // { id, periodeId, datum, bedrag, omschrijving }
     banen: banen.map((naam, i) => ({ id: 'baan' + (i + 2), naam: naam, uurloon: 600, functie: '', plaats: '', notitie: '' })),
     diensten: [],  // { id, baanId, datum, start, eind, pauze, uurloon }
-    klok: null     // { baanId, start } zolang je bent ingeklokt
+    klok: null,    // { baanId, start } zolang je bent ingeklokt
+    spaardoelen: [], // { id, naam, doel, gespaard }
+    notities: []    // { id, tekst, tijd }
   };
 }
 
@@ -51,7 +53,7 @@ function laad() {
 // van de app of een oude back-up.
 function vulAan(gegevens) {
   const basis = beginGegevens();
-  for (const naam of ['periodes', 'uitgaven', 'banen', 'diensten']) {
+  for (const naam of ['periodes', 'uitgaven', 'banen', 'diensten', 'spaardoelen', 'notities']) {
     if (!Array.isArray(gegevens[naam])) gegevens[naam] = basis[naam];
   }
 
@@ -102,7 +104,7 @@ let data = laad();
 // Wat er op dit moment in beeld is.
 // periodeId is gevuld als je een periode hebt opengeklikt.
 // week is de maandag van de week die je binnen die periode hebt opengeklikt.
-const beeld = { tab: 'uitgaven', maand: '', periodeId: null, week: null };
+const beeld = { tab: 'uitgaven', maand: '', inzichtMaand: '', periodeId: null, week: null };
 
 
 /* ---------- 2. Hulpfuncties ---------- */
@@ -313,6 +315,8 @@ function baanVan(id) {
 }
 
 function verdiendMet(dienst) {
+  // Heb je zelf ingevuld wat je voor deze dienst kreeg, dan telt dat bedrag.
+  if (typeof dienst.ontvangen === 'number') return dienst.ontvangen;
   return Math.round(duurVan(dienst) / 60 * (dienst.uurloon || 0));
 }
 
@@ -340,7 +344,7 @@ const titel = document.getElementById('titel');
 const dialoog = document.getElementById('dialoog');
 const melding = document.getElementById('melding');
 
-const TITELS = { uitgaven: 'Uitgaven', uren: 'Uren', admin: 'Admin', meer: 'Meer', dag: 'Jouw dag' };
+const TITELS = { uitgaven: 'Uitgaven', uren: 'Uren', admin: 'Admin', meer: 'Meer', dag: 'Jouw dag', inzicht: 'Inzicht' };
 
 function teken() {
   const open = beeld.tab === 'uitgaven' ? periodeVan(beeld.periodeId) : null;
@@ -360,6 +364,7 @@ function teken() {
   if (beeld.tab === 'admin') scherm.innerHTML = tekenAdmin();
   if (beeld.tab === 'meer') scherm.innerHTML = tekenMeer();
   if (beeld.tab === 'dag') scherm.innerHTML = tekenDag();
+  if (beeld.tab === 'inzicht') scherm.innerHTML = tekenInzicht();
 }
 
 // Overzicht: elke periode is een mapje waar je op kunt tikken.
@@ -563,7 +568,7 @@ function tekenUren() {
         <button class="regel" data-actie="dienst-wijzig" data-id="${d.id}">
           <span class="links">
             <span class="naam">${veilig(baan ? baan.naam : 'Onbekende baan')}</span>
-            <span class="zacht">${veilig(d.start)} tot ${veilig(d.eind)}${d.pauze ? ', ' + d.pauze + ' min pauze' : ''}</span>
+            <span class="zacht">${veilig(d.start)} tot ${veilig(d.eind)}${d.pauze ? ', ' + d.pauze + ' min pauze' : ''}${typeof d.ontvangen === 'number' ? ', bedrag zelf ingevuld' : ''}</span>
           </span>
           <span class="rechts">${euro(verdiendMet(d))}</span>
         </button>`;
@@ -603,7 +608,7 @@ function dagBalken(periode, van, tot) {
     if (vanDag.length) {
       regels = `<ul class="lijst">` + vanDag.map(u => `
         <li><button class="regel" data-actie="uitgave-wijzig" data-id="${u.id}">
-          <span class="links"><span class="naam">${veilig(u.omschrijving || 'Uitgave')}</span></span>
+          <span class="links"><span class="naam">${veilig(u.omschrijving || 'Uitgave')}</span><span class="zacht">${veilig(categorieNaam(categorieVan(u)))}</span></span>
           <span class="rechts">${euro(u.bedrag)}</span>
         </button></li>`).join('') + `</ul>`;
     }
@@ -700,7 +705,7 @@ function meldingenKaart() {
 
 function tekenMeer() {
   return `<button class="knop hoofd" data-actie="dag-open" style="margin-bottom:12px">Jouw dag invullen</button>`
-    + weekKaart() + meldingenKaart() + agendaKaart() + applePayKaart() + siriKaart() + backupKaart() + `
+    + weekKaart() + notitiesKaart() + meldingenKaart() + agendaKaart() + applePayKaart() + siriKaart() + backupKaart() + `
     <section class="kaart">
       <h2>Op je beginscherm zetten</h2>
       <p class="zacht">Open deze pagina in Safari, tik op de deelknop en kies "Zet op beginscherm". Daarna opent de app schermvullend vanaf je beginscherm.</p>
@@ -792,6 +797,12 @@ function vensterUitgave(id, opDatum, periodeId) {
     <label>Waarvoor
       <input name="omschrijving" autocomplete="off" maxlength="60" placeholder="Bijvoorbeeld boodschappen" value="${bestaand ? veilig(bestaand.omschrijving) : ''}">
     </label>
+    <label>Categorie
+      <select name="categorie">
+        <option value="">Kies vanzelf</option>
+        ${CATEGORIEEN.map(c => `<option value="${c.id}" ${bestaand && bestaand.categorie === c.id ? 'selected' : ''}>${veilig(c.naam)}</option>`).join('')}
+      </select>
+    </label>
     <label>Datum
       <input name="datum" type="date" ${grenzen} value="${datum}">
     </label>`;
@@ -810,6 +821,8 @@ function vensterUitgave(id, opDatum, periodeId) {
     const uitgave = bestaand || { id: nieuwId(), periodeId: periode.id };
     uitgave.bedrag = bedrag;
     uitgave.omschrijving = velden.omschrijving.trim();
+    // Zelf gekozen, of anders wat de app erbij vindt passen.
+    uitgave.categorie = velden.categorie || categorieVoor(uitgave.omschrijving);
     uitgave.datum = velden.datum;
     if (!bestaand) data.uitgaven.push(uitgave);
 
@@ -937,6 +950,9 @@ function vensterDienst(id) {
     <label>Pauze in minuten
       <input name="pauze" inputmode="numeric" autocomplete="off" value="${bestaand ? bestaand.pauze : 0}">
     </label>
+    <label>Ontvangen bedrag in euro
+      <input name="ontvangen" inputmode="decimal" autocomplete="off" placeholder="Leeg laten: de app rekent het uit" value="${bestaand && typeof bestaand.ontvangen === 'number' ? bedragVoorVeld(bestaand.ontvangen) : ''}">
+    </label>
     <p class="hulp">Ligt de eindtijd voor de begintijd, dan telt de dienst door tot de volgende dag.</p>`;
 
   openVenster(html, velden => {
@@ -949,6 +965,11 @@ function vensterDienst(id) {
     const proef = { start: velden.start, eind: velden.eind, pauze: Number(velden.pauze.trim() || 0) };
     if (duurVan(proef) <= 0) return 'De pauze is langer dan de dienst.';
 
+    // Een ingevuld bedrag vervangt de berekening van uren keer uurloon.
+    const ingevuld = velden.ontvangen.trim();
+    const ontvangen = ingevuld ? leesBedrag(ingevuld) : null;
+    if (ingevuld && ontvangen === null) return 'Vul het ontvangen bedrag in als getal, bijvoorbeeld 48,50.';
+
     const dienst = bestaand || { id: nieuwId() };
     // Het uurloon van nu wordt bij de dienst bewaard. Bij aanpassen blijft het
     // oude uurloon staan, behalve als je een andere baan kiest.
@@ -958,6 +979,7 @@ function vensterDienst(id) {
     dienst.start = proef.start;
     dienst.eind = proef.eind;
     dienst.pauze = proef.pauze;
+    if (ontvangen === null) delete dienst.ontvangen; else dienst.ontvangen = ontvangen;
     if (!bestaand) data.diensten.push(dienst);
 
     // Spring naar de maand van de dienst, zodat je hem meteen ziet staan.
@@ -1069,6 +1091,218 @@ async function zetBackupTerug(bestand) {
 }
 
 
+/* ---------- Notities ---------- */
+
+function notitiesKaart() {
+  let html = `<section class="kaart"><h2>Notities</h2>`;
+  if (data.notities.length) {
+    html += `<ul class="lijst">` + data.notities.slice().reverse().map(n => `
+      <li><button class="regel" data-actie="notitie-wijzig" data-id="${n.id}">
+        <span class="links">
+          <span class="naam">${veilig(n.tekst.split('\n')[0])}</span>
+          <span class="zacht">${veilig(new Date(n.tijd).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' }))}</span>
+        </span>
+      </button></li>`).join('') + `</ul>`;
+  } else {
+    html += `<p class="zacht">Een plek voor losse aantekeningen, bijvoorbeeld iets wat je nog terugkrijgt of moet betalen.</p>`;
+  }
+  return html + `<button class="knop-klein" data-actie="notitie-nieuw">Notitie toevoegen</button></section>`;
+}
+
+function vensterNotitie(id) {
+  const bestaand = id ? data.notities.find(n => n.id === id) : null;
+  const html = `
+    <h2>${bestaand ? 'Notitie aanpassen' : 'Notitie toevoegen'}</h2>
+    <label>Notitie
+      <textarea name="tekst" rows="6" maxlength="2000">${bestaand ? veilig(bestaand.tekst) : ''}</textarea>
+    </label>`;
+  const formulier = openVenster(html, velden => {
+    const tekst = velden.tekst.trim();
+    if (!tekst) return 'Typ eerst iets.';
+    const notitie = bestaand || { id: nieuwId() };
+    notitie.tekst = tekst;
+    notitie.tijd = Date.now();
+    if (!bestaand) data.notities.push(notitie);
+  }, bestaand ? () => {
+    data.notities = data.notities.filter(n => n.id !== bestaand.id);
+  } : null);
+  if (!bestaand) formulier.elements.tekst.focus();
+}
+
+
+/* ---------- Categorieën ----------
+   Elke uitgave hoort bij een soort. De app kiest die zelf: eerst kijkt hij
+   wat je eerder bij dezelfde omschrijving koos, daarna naar bekende woorden.
+   Pas de lijst hieronder aan om soorten of woorden toe te voegen. */
+
+const CATEGORIEEN = [
+  { id: 'boodschappen', naam: 'Boodschappen', woorden: ['albert heijn', 'ah', 'jumbo', 'lidl', 'aldi', 'plus', 'dirk', 'coop', 'spar', 'supermarkt', 'boodschappen'] },
+  { id: 'eten', naam: 'Eten en drinken', woorden: ['koffie', 'lunch', 'broodje', 'restaurant', 'cafe', 'café', 'mcdonalds', 'snackbar', 'pizza', 'bakker', 'eten', 'drinken', 'ijs'] },
+  { id: 'vervoer', naam: 'Vervoer', woorden: ['shell', 'bp', 'esso', 'tango', 'tinq', 'total', 'tanken', 'benzine', 'ns', 'trein', 'bus', 'ov', 'parkeren'] },
+  { id: 'uitgaan', naam: 'Uitgaan', woorden: ['bioscoop', 'uitgaan', 'feest', 'festival', 'kroeg', 'bar', 'concert'] },
+  { id: 'winkelen', naam: 'Winkelen', woorden: ['kleding', 'schoenen', 'bol', 'zalando', 'action', 'hema', 'kruidvat', 'mediamarkt', 'coolblue'] },
+  { id: 'overig', naam: 'Overig', woorden: [] }
+];
+
+function categorieNaam(id) {
+  const categorie = CATEGORIEEN.find(c => c.id === id);
+  return categorie ? categorie.naam : 'Overig';
+}
+
+// Zoekt de categorie die bij een omschrijving past. Geeft '' als de app het niet weet.
+function categorieVoor(omschrijving) {
+  const tekst = String(omschrijving || '').toLowerCase().trim();
+  if (!tekst) return '';
+  // Wat je de laatste keer bij deze omschrijving had staan, wint.
+  for (let i = data.uitgaven.length - 1; i >= 0; i--) {
+    const u = data.uitgaven[i];
+    if (u.categorie && (u.omschrijving || '').toLowerCase().trim() === tekst) return u.categorie;
+  }
+  // Anders: staat er een bekend woord in?
+  const woorden = ' ' + tekst.replace(/[^a-z0-9à-ÿ&]+/g, ' ') + ' ';
+  for (const categorie of CATEGORIEEN) {
+    if (categorie.woorden.some(w => woorden.includes(' ' + w + ' '))) return categorie.id;
+  }
+  return '';
+}
+
+// De categorie van een uitgave, ook voor uitgaven van voor de categorieën bestonden.
+function categorieVan(uitgave) {
+  return uitgave.categorie || categorieVoor(uitgave.omschrijving) || 'overig';
+}
+
+
+/* ---------- Inzicht ----------
+   Per maand: wat je verdiende, wat je uitgaf en waar het heen ging. Daaronder
+   je spaardoelen. */
+
+function schuifInzicht(stap) {
+  const d = naarDatum(beeld.inzichtMaand + '-01');
+  d.setMonth(d.getMonth() + stap);
+  beeld.inzichtMaand = datumTekst(d).slice(0, 7);
+  teken();
+}
+
+function tekenInzicht() {
+  if (!beeld.inzichtMaand) beeld.inzichtMaand = vandaag().slice(0, 7);
+  const maand = beeld.inzichtMaand;
+  const maandNaam = naarDatum(maand + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
+  const uitgaven = data.uitgaven.filter(u => u.datum.slice(0, 7) === maand);
+  const uit = uitgaven.reduce((som, u) => som + u.bedrag, 0);
+  const gewerkt = telOp(data.diensten.filter(d => d.datum.slice(0, 7) === maand));
+  const over = gewerkt.bedrag - uit;
+
+  let html = `
+    <div class="maandkiezer">
+      <button data-actie="inzicht-terug" aria-label="Vorige maand">&lsaquo;</button>
+      <strong>${veilig(maandNaam)}</strong>
+      <button data-actie="inzicht-verder" aria-label="Volgende maand">&rsaquo;</button>
+    </div>
+    <section class="kaart held">
+      <h2>${over < 0 ? 'Meer uitgegeven dan verdiend' : 'Over deze maand'}</h2>
+      <div class="groot ${over < 0 ? 'fout' : ''}">${euro(Math.abs(over))}</div>
+      <div class="zacht">verdiend min uitgegeven</div>
+    </section>
+    <div class="duo">
+      <section class="kaart">
+        <h2>Verdiend</h2>
+        <div class="middel">${euro(gewerkt.bedrag)}</div>
+        <div class="zacht">${urenTekst(gewerkt.minuten)} gewerkt</div>
+      </section>
+      <section class="kaart">
+        <h2>Uitgegeven</h2>
+        <div class="middel">${euro(uit)}</div>
+        <div class="zacht">${uitgaven.length === 1 ? '1 uitgave' : uitgaven.length + ' uitgaven'}</div>
+      </section>
+    </div>`;
+
+  // Per categorie: een balk per soort, de grootste bovenaan.
+  html += `<section class="kaart"><h2>Waar het heen ging</h2>`;
+  if (!uitgaven.length) {
+    html += `<p class="leeg">Geen uitgaven in deze maand.</p>`;
+  } else {
+    const perSoort = CATEGORIEEN.map(c => ({
+      naam: c.naam,
+      bedrag: uitgaven.filter(u => categorieVan(u) === c.id).reduce((som, u) => som + u.bedrag, 0)
+    })).filter(r => r.bedrag > 0).sort((a, b) => b.bedrag - a.bedrag);
+    const grootste = perSoort[0].bedrag;
+    for (const rij of perSoort) {
+      html += `
+        <div class="soort">
+          <div class="mapje-rij"><span>${veilig(rij.naam)}</span><span class="bedragen">${euro(rij.bedrag)} <span class="zacht">${Math.round(rij.bedrag / uit * 100)}%</span></span></div>
+          <div class="balk"><span style="width:${Math.max(2, Math.round(rij.bedrag / grootste * 100))}%"></span></div>
+        </div>`;
+    }
+  }
+  html += `</section>`;
+
+  // Spaardoelen
+  const pot = data.periodes.reduce((som, periode) => som + standVan(periode).spaarpot, 0);
+  html += `<h2 class="tussenkop">Spaardoelen</h2>`;
+  if (data.periodes.length) {
+    html += `<p class="zacht" style="padding:0 6px 6px">In de spaarpotten van je periodes staat samen ${euro(pot)}.</p>`;
+  }
+  for (const doel of data.spaardoelen) {
+    const deel = doel.doel > 0 ? Math.min(100, Math.round(doel.gespaard / doel.doel * 100)) : 0;
+    html += `
+      <button class="kaart mapje smal" data-actie="doel-wijzig" data-id="${doel.id}">
+        <span class="mapje-rij"><strong>${veilig(doel.naam)}</strong><span class="bedragen">${euro(doel.gespaard)} <span class="zacht">van ${euro(doel.doel)}</span></span></span>
+        <span class="zacht">${deel >= 100 ? 'Doel gehaald' : deel + '% gespaard, nog ' + euro(doel.doel - doel.gespaard) + ' te gaan'}</span>
+        <span class="balk"><span style="width:${deel}%"></span></span>
+      </button>`;
+  }
+  html += `<button class="knop" data-actie="doel-nieuw">Spaardoel toevoegen</button>`;
+  return html;
+}
+
+function vensterSpaardoel(id) {
+  const bestaand = id ? data.spaardoelen.find(d => d.id === id) : null;
+  const html = `
+    <h2>${bestaand ? 'Spaardoel aanpassen' : 'Spaardoel toevoegen'}</h2>
+    <label>Waarvoor spaar je
+      <input name="naam" autocomplete="off" maxlength="40" placeholder="Bijvoorbeeld vakantie" value="${bestaand ? veilig(bestaand.naam) : ''}">
+    </label>
+    <div class="velden-duo">
+      <label>Doel in euro
+        <input name="doel" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${bestaand ? bedragVoorVeld(bestaand.doel) : ''}">
+      </label>
+      <label>Al gespaard
+        <input name="gespaard" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${bestaand ? bedragVoorVeld(bestaand.gespaard) : ''}">
+      </label>
+    </div>
+    ${bestaand ? `
+    <label>Nu erbij zetten
+      <input name="erbij" inputmode="decimal" autocomplete="off" placeholder="0,00">
+    </label>` : ''}`;
+
+  // Een leeg veld telt als nul.
+  const bedragOfNul = tekst => (String(tekst || '').trim() ? leesBedrag(tekst) : 0);
+
+  openVenster(html, velden => {
+    const naam = velden.naam.trim();
+    const doelBedrag = leesBedrag(velden.doel);
+    const gespaard = bedragOfNul(velden.gespaard);
+    const erbij = bedragOfNul(velden.erbij);
+    if (!naam) return 'Vul in waarvoor je spaart.';
+    if (doelBedrag === null || doelBedrag <= 0) return 'Vul het doelbedrag in, bijvoorbeeld 500.';
+    if (gespaard === null || erbij === null) return 'Vul een bedrag in, bijvoorbeeld 25,00.';
+
+    const doel = bestaand || { id: nieuwId() };
+    const wasGehaald = bestaand ? bestaand.gespaard >= bestaand.doel : false;
+    doel.naam = naam;
+    doel.doel = doelBedrag;
+    doel.gespaard = gespaard + erbij;
+    if (!bestaand) data.spaardoelen.push(doel);
+
+    if (doel.gespaard >= doel.doel && !wasGehaald) {
+      return () => toonMelding('Doel gehaald: ' + doel.naam + '.');
+    }
+  }, bestaand ? () => {
+    data.spaardoelen = data.spaardoelen.filter(d => d.id !== bestaand.id);
+  } : null);
+}
+
+
 /* ---------- Snel invullen ---------- */
 
 // Periodes die vandaag lopen.
@@ -1142,7 +1376,7 @@ function vensterSnel() {
     if (!regel) return 'Typ een bedrag, bijvoorbeeld 4,50 koffie.';
     const periode = periodeVan(velden.periode) || standaard;
     const voor = standVan(periode).uitVandaag;
-    data.uitgaven.push({ id: nieuwId(), periodeId: periode.id, datum: vandaag(), bedrag: regel.bedrag, omschrijving: regel.omschrijving });
+    data.uitgaven.push({ id: nieuwId(), periodeId: periode.id, datum: vandaag(), bedrag: regel.bedrag, omschrijving: regel.omschrijving, categorie: categorieVoor(regel.omschrijving) });
     return () => {
       toonMelding('Toegevoegd: ' + euro(regel.bedrag) + (regel.omschrijving ? ' ' + regel.omschrijving : ''));
       waarschuwBijDagmax(periode, voor);
@@ -1459,7 +1693,8 @@ async function haalBetalingenOp(hardop) {
         periodeId: periode ? periode.id : null,
         datum: datum,
         bedrag: bedrag,
-        omschrijving: String(betaling.winkel || 'Apple Pay').slice(0, 60)
+        omschrijving: String(betaling.winkel || 'Apple Pay').slice(0, 60),
+        categorie: categorieVoor(String(betaling.winkel || ''))
       });
       aantal += 1;
     }
@@ -2002,7 +2237,13 @@ const ACTIES = {
   'backup-code': () => kopieer(koppelcode() + onthouden(GEHEIM_VLAG), 'Je herstelcode is'),
   'backup-herstel': () => herstelMetCode(),
   'backup-aan': () => zetBackupAanOfUit(true),
-  'backup-uit': () => zetBackupAanOfUit(false)
+  'backup-uit': () => zetBackupAanOfUit(false),
+  'inzicht-terug': () => schuifInzicht(-1),
+  'inzicht-verder': () => schuifInzicht(1),
+  'doel-nieuw': () => vensterSpaardoel(),
+  'doel-wijzig': id => vensterSpaardoel(id),
+  'notitie-nieuw': () => vensterNotitie(),
+  'notitie-wijzig': id => vensterNotitie(id)
 };
 
 scherm.addEventListener('click', gebeurtenis => {

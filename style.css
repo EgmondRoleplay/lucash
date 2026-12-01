@@ -345,7 +345,8 @@ tfoot td { font-weight: 800; }
 }
 .tabs button {
   flex: 1;
-  max-width: 130px;
+  max-width: 110px;
+  min-width: 0;
   min-height: 54px;
   display: flex;
   flex-direction: column;
@@ -415,6 +416,21 @@ input, select {
   -webkit-appearance: none;
   appearance: none;
 }
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: var(--vlak-zacht);
+  color: var(--tekst);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.4;
+  resize: vertical;
+}
+textarea:focus { outline: none; border-color: var(--accent); background: var(--vlak); }
 input:focus, select:focus { outline: none; border-color: var(--accent); background: var(--vlak); }
 input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 .velden-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -490,6 +506,11 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 .stappen li { margin-bottom: 6px; }
 .stappen b { color: var(--tekst); }
 
+
+/* Een rij per categorie op het scherm Inzicht */
+.soort + .soort { margin-top: 12px; }
+.soort .balk { height: 8px; margin: 6px 0 0; }
+.soort .bedragen .zacht { display: inline-block; min-width: 38px; text-align: right; }
 
 /* Uitklapbare uitleg */
 details { margin: 4px 0 12px; }
