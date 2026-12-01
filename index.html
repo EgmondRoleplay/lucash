@@ -63,6 +63,19 @@
   <!-- Korte melding bovenin, bijvoorbeeld bij het naderen van je dagmax -->
   <div id="melding" role="status" aria-live="polite"></div>
 
+  <!-- Slotscherm: vraagt om je pincode als je bij Meer een slot hebt ingesteld -->
+  <div id="slot" hidden>
+    <form novalidate>
+      <h2>LuCash</h2>
+      <p>Vul je pincode in</p>
+      <input id="slot-pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" aria-label="Pincode">
+      <p class="foutmelding" id="slot-fout"></p>
+      <button type="submit" class="knop hoofd">Openen</button>
+      <button type="button" class="knop" id="slot-faceid" hidden>Openen met Face ID</button>
+      <button type="button" class="knop-klein" id="slot-vergeten">Pincode vergeten</button>
+    </form>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

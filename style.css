@@ -58,6 +58,9 @@
 
 * { box-sizing: border-box; }
 
+/* Wat verborgen is, blijft verborgen, ook als een andere regel het wil tonen. */
+[hidden] { display: none !important; }
+
 html, body { margin: 0; }
 
 body {
@@ -532,6 +535,24 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 .soort + .soort { margin-top: 12px; }
 .soort .balk { height: 8px; margin: 6px 0 0; }
 .soort .bedragen .zacht { display: inline-block; min-width: 38px; text-align: right; }
+
+/* Het slotscherm ligt over de hele app heen */
+#slot {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--achtergrond);
+}
+#slot[hidden] { display: none; }
+#slot form { width: 100%; max-width: 320px; text-align: center; }
+#slot h2 { margin: 0 0 6px; font-family: var(--sier); font-size: 34px; }
+#slot p { margin: 0 0 16px; color: var(--tekst-zacht); }
+#slot input { text-align: center; font-size: 24px; letter-spacing: 0.3em; margin-bottom: 8px; background: var(--vlak); border-color: var(--lijn); }
+#slot .knop-klein { display: block; margin: 8px auto 0; }
 
 /* Uitklapbare uitleg */
 details { margin: 4px 0 12px; }

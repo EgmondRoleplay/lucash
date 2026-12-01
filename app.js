@@ -62,7 +62,11 @@ function beginGegevens() {
     stageDoel: 0,   // hoeveel uur stage je in totaal moet lopen (0 = geen doel)
     categorieen: standaardCategorieen(), // { id, naam, budget } budget per maand in centen, 0 = geen
     tegoed: [],     // { id, naam, bedrag, richting: 'krijg' of 'moet', notitie, klaar }
-    uitbetaald: {}  // wat er per maand en baan is uitbetaald: { '2026-12|baan2': 48000 }
+    uitbetaald: {}, // wat er per maand en baan is uitbetaald: { '2026-12|baan2': 48000 }
+    inkomsten: [],  // geld dat je niet met uren verdient: { id, datum, bedrag, omschrijving }
+    contantBij: [], // geld dat in je portemonnee kwam (of een correctie): { id, datum, bedrag, omschrijving }
+    leerdoelen: [], // voor je stage: { id, tekst, klaar }
+    verslagen: []   // weekverslagen van je stage: { id, week (de maandag), tekst }
   };
 }
 
@@ -80,7 +84,7 @@ function laad() {
 // van de app of een oude back-up.
 function vulAan(gegevens) {
   const basis = beginGegevens();
-  for (const naam of ['periodes', 'uitgaven', 'banen', 'diensten', 'spaardoelen', 'notities', 'stage', 'tegoed']) {
+  for (const naam of ['periodes', 'uitgaven', 'banen', 'diensten', 'spaardoelen', 'notities', 'stage', 'tegoed', 'inkomsten', 'contantBij', 'leerdoelen', 'verslagen']) {
     if (!Array.isArray(gegevens[naam])) gegevens[naam] = basis[naam];
   }
 
@@ -222,6 +226,11 @@ function veilig(tekst) {
 
 /* ---------- 3. Rekenwerk uitgaven ---------- */
 
+// Wat een uitgave je echt heeft gekost: het bedrag min wat je ervan terugkreeg.
+function netto(uitgave) {
+  return Math.max(0, uitgave.bedrag - (uitgave.terug || 0));
+}
+
 function periodeVan(id) {
   return data.periodes.find(p => p.id === id) || null;
 }
@@ -243,7 +252,7 @@ function uitgavenVan(periode) {
 function perDagVan(periode) {
   const perDag = {};
   for (const u of uitgavenVan(periode)) {
-    perDag[u.datum] = (perDag[u.datum] || 0) + u.bedrag;
+    perDag[u.datum] = (perDag[u.datum] || 0) + netto(u);
   }
   return perDag;
 }
@@ -430,7 +439,7 @@ function tekenPeriodes() {
       </button>`;
   }
 
-  html += `<button class="knop hoofd" data-actie="periode-nieuw">Periode toevoegen</button>`;
+  html += `<button class="knop hoofd" data-actie="periode-nieuw">Periode toevoegen</button>` + contantKaart();
 
   // Uitgaven uit een eerdere versie die bij geen enkele periode horen.
   const los = data.uitgaven.filter(u => !u.periodeId);
@@ -439,7 +448,7 @@ function tekenPeriodes() {
     for (const u of los) {
       html += `<li><button class="regel" data-actie="uitgave-wijzig" data-id="${u.id}">
         <span class="links"><span class="naam">${veilig(u.omschrijving || 'Uitgave')}</span><span class="zacht">${datumKort(u.datum)}</span></span>
-        <span class="rechts">${euro(u.bedrag)}</span>
+        <span class="rechts">${euro(netto(u))}</span>
       </button></li>`;
     }
     html += `</ul></section>`;
@@ -641,7 +650,7 @@ function dagBalken(periode, van, tot) {
   let html = '';
   for (let dag = van; dag <= tot; dag = plusDagen(dag, 1)) {
     const vanDag = uitgaven.filter(u => u.datum === dag);
-    const uit = vanDag.reduce((som, u) => som + u.bedrag, 0);
+    const uit = vanDag.reduce((som, u) => som + netto(u), 0);
     const over = max - uit;
     const deel = max > 0 ? Math.min(100, Math.round(uit / max * 100)) : 100;
     const naam = naarDatum(dag).toLocaleDateString('nl-NL', { weekday: 'long' });
@@ -650,8 +659,8 @@ function dagBalken(periode, van, tot) {
     if (vanDag.length) {
       regels = `<ul class="lijst">` + vanDag.map(u => `
         <li><button class="regel" data-actie="uitgave-wijzig" data-id="${u.id}">
-          <span class="links"><span class="naam">${veilig(u.omschrijving || 'Uitgave')}</span><span class="zacht">${veilig(categorieNaam(categorieVan(u)))}</span></span>
-          <span class="rechts">${euro(u.bedrag)}</span>
+          <span class="links"><span class="naam">${veilig(u.omschrijving || 'Uitgave')}</span><span class="zacht">${veilig(categorieNaam(categorieVan(u)))}${u.contant ? ', contant' : ''}${u.terug ? ', ' + euro(u.terug) + ' teruggekregen' : ''}</span></span>
+          <span class="rechts">${euro(netto(u))}</span>
         </button></li>`).join('') + `</ul>`;
     }
 
@@ -713,7 +722,7 @@ function tekenAdmin() {
 function weekKaart() {
   const week = dezeWeek();
   const inWeek = item => week.start <= item.datum && item.datum <= week.eind;
-  const uitgegeven = data.uitgaven.filter(inWeek).reduce((som, u) => som + u.bedrag, 0);
+  const uitgegeven = data.uitgaven.filter(inWeek).reduce((som, u) => som + netto(u), 0);
   const gewerkt = telOp(data.diensten.filter(inWeek));
   const stage = data.stage.filter(inWeek).reduce((som, dag) => som + duurVan(dag), 0);
   return `
@@ -749,7 +758,7 @@ function meldingenKaart() {
 
 function tekenMeer() {
   return `<button class="knop hoofd" data-actie="dag-open" style="margin-bottom:12px">Jouw dag invullen</button>`
-    + weekKaart() + notitiesKaart() + meldingenKaart() + agendaKaart() + applePayKaart() + siriKaart() + backupKaart() + `
+    + weekKaart() + notitiesKaart() + meldingenKaart() + agendaKaart() + applePayKaart() + siriKaart() + backupKaart() + slotKaart() + `
     <section class="kaart">
       <h2>Op je beginscherm zetten</h2>
       <p class="zacht">Open deze pagina in Safari, tik op de deelknop en kies "Zet op beginscherm". Daarna opent de app schermvullend vanaf je beginscherm.</p>
@@ -847,6 +856,16 @@ function vensterUitgave(id, opDatum, periodeId) {
         ${data.categorieen.map(c => `<option value="${c.id}" ${bestaand && bestaand.categorie === c.id ? 'selected' : ''}>${veilig(c.naam)}</option>`).join('')}
       </select>
     </label>
+    <label>Betaald met
+      <select name="contant">
+        <option value="nee">Pin of Apple Pay</option>
+        <option value="ja" ${bestaand && bestaand.contant ? 'selected' : ''}>Contant</option>
+      </select>
+    </label>
+    ${bestaand ? `
+    <label>Teruggekregen in euro
+      <input name="terug" inputmode="decimal" autocomplete="off" placeholder="Bijvoorbeeld via een Tikkie" value="${bestaand.terug ? bedragVoorVeld(bestaand.terug) : ''}">
+    </label>` : ''}
     <label>Datum
       <input name="datum" type="date" ${grenzen} value="${datum}">
     </label>`;
@@ -862,8 +881,15 @@ function vensterUitgave(id, opDatum, periodeId) {
     // Onthoud wat er vandaag al uit was, om daarna te kunnen waarschuwen.
     const voor = periode ? standVan(periode).uitVandaag : 0;
 
+    const terugInvoer = (velden.terug || '').trim();
+    const terug = terugInvoer ? leesBedrag(terugInvoer) : 0;
+    if (terug === null) return 'Vul in wat je terugkreeg als getal, bijvoorbeeld 7,50.';
+    if (terug > bedrag) return 'Je kunt niet meer terugkrijgen dan je hebt uitgegeven.';
+
     const uitgave = bestaand || { id: nieuwId(), periodeId: periode.id };
     uitgave.bedrag = bedrag;
+    if (terug) uitgave.terug = terug; else delete uitgave.terug;
+    if (velden.contant === 'ja') uitgave.contant = true; else delete uitgave.contant;
     uitgave.omschrijving = velden.omschrijving.trim();
     // Zelf gekozen, of anders wat de app erbij vindt passen.
     uitgave.categorie = velden.categorie || categorieVoor(uitgave.omschrijving);
@@ -1214,7 +1240,7 @@ function tekenStage() {
         <span class="rechts">${urenTekst(duurVan(dag))}</span>
       </button>`);
   }
-  return html + `</section>`;
+  return html + `</section>` + logboekDeel();
 }
 
 function vensterStage(id) {
@@ -1283,7 +1309,7 @@ function vensterStageDoel() {
 function uitInMaand(categorieId, maand) {
   return data.uitgaven
     .filter(u => u.datum.slice(0, 7) === maand && categorieVan(u) === categorieId)
-    .reduce((som, u) => som + u.bedrag, 0);
+    .reduce((som, u) => som + netto(u), 0);
 }
 
 // Geeft een melding als je door een nieuwe uitgave bij of over het budget van die categorie komt.
@@ -1455,7 +1481,7 @@ function vensterZoek() {
       uitkomst.innerHTML = `<p class="leeg">Niets gevonden.</p>`;
       return;
     }
-    const totaal = gevonden.reduce((som, u) => som + u.bedrag, 0);
+    const totaal = gevonden.reduce((som, u) => som + netto(u), 0);
     uitkomst.innerHTML = `
       <div class="mapje-rij" style="margin-bottom:8px"><span>${gevonden.length === 1 ? '1 uitgave' : gevonden.length + ' uitgaven'}</span><strong>${euro(totaal)}</strong></div>
       <ul class="lijst">` + gevonden.slice(0, 50).map(u => `
@@ -1464,7 +1490,7 @@ function vensterZoek() {
             <span class="naam">${veilig(u.omschrijving || 'Uitgave')}</span>
             <span class="zacht">${veilig(naarDatum(u.datum).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }))}, ${veilig(categorieNaam(categorieVan(u)))}</span>
           </span>
-          <span class="rechts">${euro(u.bedrag)}</span>
+          <span class="rechts">${euro(netto(u))}</span>
         </button></li>`).join('') + `</ul>` + (gevonden.length > 50 ? `<p class="hulp">De eerste 50 staan hier. Zoek preciezer om minder te zien.</p>` : '');
   };
 
@@ -1759,6 +1785,387 @@ function werkUrenlijst(maand) {
 }
 
 
+/* ---------- Overige inkomsten ----------
+   Geld dat je niet met uren verdient, zoals een stagevergoeding, zakgeld of
+   iets wat je verkoopt. Het telt mee bij Verdiend op het scherm Inzicht. */
+
+function inkomstenDeel(maand) {
+  const lijst = data.inkomsten.filter(i => i.datum.slice(0, 7) === maand)
+    .sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0));
+  let html = `<section class="kaart"><h2>Overige inkomsten</h2>`;
+  if (lijst.length) {
+    html += `<ul class="lijst">` + lijst.map(i => `
+      <li><button class="regel" data-actie="inkomst-wijzig" data-id="${i.id}">
+        <span class="links"><span class="naam">${veilig(i.omschrijving || 'Inkomst')}</span><span class="zacht">${datumKort(i.datum)}</span></span>
+        <span class="rechts">${euro(i.bedrag)}</span>
+      </button></li>`).join('') + `</ul>`;
+  } else {
+    html += `<p class="zacht">Voor geld dat je niet met uren verdient, zoals een stagevergoeding, zakgeld of iets wat je verkoopt.</p>`;
+  }
+  return html + `<button class="knop-klein" data-actie="inkomst-nieuw">Inkomst toevoegen</button></section>`;
+}
+
+function vensterInkomst(id) {
+  const bestaand = id ? data.inkomsten.find(i => i.id === id) : null;
+  // Een nieuwe inkomst komt in de maand die je bekijkt; is dat deze maand, dan op vandaag.
+  const maand = beeld.inzichtMaand || vandaag().slice(0, 7);
+  const datum = bestaand ? bestaand.datum : (maand === vandaag().slice(0, 7) ? vandaag() : maand + '-01');
+  const html = `
+    <h2>${bestaand ? 'Inkomst aanpassen' : 'Inkomst toevoegen'}</h2>
+    <label>Bedrag in euro
+      <input name="bedrag" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${bestaand ? bedragVoorVeld(bestaand.bedrag) : ''}">
+    </label>
+    <label>Waarvan
+      <input name="omschrijving" autocomplete="off" maxlength="60" placeholder="Bijvoorbeeld stagevergoeding" value="${bestaand ? veilig(bestaand.omschrijving) : ''}">
+    </label>
+    <label>Datum
+      <input name="datum" type="date" value="${datum}">
+    </label>`;
+  const formulier = openVenster(html, velden => {
+    const bedrag = leesBedrag(velden.bedrag);
+    if (bedrag === null || bedrag <= 0) return 'Vul een bedrag in, bijvoorbeeld 50.';
+    if (!isDatum(velden.datum)) return 'Kies een datum.';
+    const inkomst = bestaand || { id: nieuwId() };
+    inkomst.bedrag = bedrag;
+    inkomst.omschrijving = velden.omschrijving.trim();
+    inkomst.datum = velden.datum;
+    if (!bestaand) data.inkomsten.push(inkomst);
+    beeld.inzichtMaand = inkomst.datum.slice(0, 7);
+  }, bestaand ? () => {
+    data.inkomsten = data.inkomsten.filter(i => i.id !== bestaand.id);
+  } : null);
+  if (!bestaand) formulier.elements.bedrag.focus();
+}
+
+
+/* ---------- Contant geld ----------
+   Het potje in je portemonnee. Er komt geld bij als je pint of iets contant
+   krijgt, en er gaat geld af bij elke uitgave die je contant betaalt. */
+
+function contantSaldo() {
+  const erbij = data.contantBij.reduce((som, post) => som + post.bedrag, 0);
+  const eraf = data.uitgaven.filter(u => u.contant).reduce((som, u) => som + netto(u), 0);
+  return erbij - eraf;
+}
+
+function contantKaart() {
+  const saldo = contantSaldo();
+  const gebruikt = data.contantBij.length || data.uitgaven.some(u => u.contant);
+  return `
+    <section class="kaart" style="margin-top:12px">
+      <h2>Contant</h2>
+      <div class="mapje-rij"><span>In je portemonnee</span><strong class="${saldo < 0 ? 'fout' : ''}">${euro(saldo)}</strong></div>
+      <p class="zacht" style="margin:6px 0 4px">${gebruikt
+        ? 'Kies bij een uitgave "Contant" en hij gaat hier vanaf.'
+        : 'Zet erin wat je in je portemonnee hebt. Kies daarna bij een uitgave "Contant" en hij gaat hier vanaf.'}</p>
+      <button class="knop-klein" data-actie="contant-bij">Geld erbij</button>
+      <button class="knop-klein" data-actie="contant-zet" style="margin-left:18px">Saldo aanpassen</button>
+    </section>`;
+}
+
+function vensterContantBij() {
+  const html = `
+    <h2>Contant geld erbij</h2>
+    <label>Bedrag in euro
+      <input name="bedrag" inputmode="decimal" autocomplete="off" placeholder="0,00">
+    </label>
+    <label>Waarvan
+      <input name="omschrijving" autocomplete="off" maxlength="60" placeholder="Bijvoorbeeld gepind">
+    </label>`;
+  const formulier = openVenster(html, velden => {
+    const bedrag = leesBedrag(velden.bedrag);
+    if (bedrag === null || bedrag <= 0) return 'Vul een bedrag in, bijvoorbeeld 20.';
+    data.contantBij.push({ id: nieuwId(), datum: vandaag(), bedrag: bedrag, omschrijving: velden.omschrijving.trim() });
+  });
+  formulier.elements.bedrag.focus();
+}
+
+// Tel je je portemonnee na en klopt het niet, dan zet je hier het echte bedrag.
+function vensterContantZet() {
+  const html = `
+    <h2>Saldo aanpassen</h2>
+    <label>Wat zit er nu in je portemonnee
+      <input name="bedrag" inputmode="decimal" autocomplete="off" value="${bedragVoorVeld(Math.max(0, contantSaldo()))}">
+    </label>
+    <p class="hulp">De app boekt het verschil als correctie.</p>`;
+  openVenster(html, velden => {
+    const invoer = velden.bedrag.trim();
+    const bedrag = invoer ? leesBedrag(invoer) : 0;
+    if (bedrag === null) return 'Vul een bedrag in, bijvoorbeeld 12,50.';
+    const verschil = bedrag - contantSaldo();
+    if (verschil) data.contantBij.push({ id: nieuwId(), datum: vandaag(), bedrag: verschil, omschrijving: 'Saldo aangepast' });
+  });
+}
+
+
+/* ---------- Stage-logboek ----------
+   Je leerdoelen en een kort verslag per week. */
+
+function logboekDeel() {
+  let html = `<h2 class="tussenkop">Leerdoelen</h2><section class="kaart">`;
+  if (data.leerdoelen.length) {
+    html += `<ul class="lijst">` + data.leerdoelen.map(doel => `
+      <li><button class="regel" data-actie="leerdoel-wijzig" data-id="${doel.id}">
+        <span class="links"><span class="naam">${veilig(doel.tekst)}</span><span class="zacht">${doel.klaar ? 'Gehaald' : 'Mee bezig'}</span></span>
+      </button></li>`).join('') + `</ul>`;
+  } else {
+    html += `<p class="zacht">Zet hier wat je tijdens je stage wilt leren en vink het af als het gelukt is.</p>`;
+  }
+  html += `<button class="knop-klein" data-actie="leerdoel-nieuw">Leerdoel toevoegen</button></section>`;
+
+  html += `<h2 class="tussenkop">Weekverslagen</h2>`;
+  const verslagen = data.verslagen.slice().sort((a, b) => (a.week < b.week ? 1 : -1));
+  if (verslagen.length) {
+    html += `<section class="kaart"><ul class="lijst">` + verslagen.map(verslag => `
+      <li><button class="regel" data-actie="verslag-wijzig" data-id="${verslag.id}">
+        <span class="links">
+          <span class="naam">Week ${weekNummer(verslag.week)}, ${datumKort(verslag.week)} tot ${datumKort(plusDagen(verslag.week, 6))}</span>
+          <span class="zacht naam">${veilig(verslag.tekst.split('\n')[0])}</span>
+        </span>
+      </button></li>`).join('') + `</ul></section>`;
+  }
+  const dezeMaandag = maandagVan(vandaag());
+  const bestaat = data.verslagen.some(verslag => verslag.week === dezeMaandag);
+  return html + `<button class="knop" data-actie="verslag-nu">${bestaat ? 'Verslag van deze week aanpassen' : 'Verslag van deze week schrijven'}</button>`;
+}
+
+function vensterLeerdoel(id) {
+  const bestaand = id ? data.leerdoelen.find(doel => doel.id === id) : null;
+  const html = `
+    <h2>${bestaand ? 'Leerdoel aanpassen' : 'Leerdoel toevoegen'}</h2>
+    <label>Wat wil je leren
+      <input name="tekst" autocomplete="off" maxlength="120" value="${bestaand ? veilig(bestaand.tekst) : ''}">
+    </label>
+    ${bestaand ? `
+    <label>Stand
+      <select name="klaar">
+        <option value="nee">Mee bezig</option>
+        <option value="ja" ${bestaand.klaar ? 'selected' : ''}>Gehaald</option>
+      </select>
+    </label>` : ''}`;
+  const formulier = openVenster(html, velden => {
+    const tekst = velden.tekst.trim();
+    if (!tekst) return 'Typ eerst wat je wilt leren.';
+    const doel = bestaand || { id: nieuwId() };
+    doel.tekst = tekst;
+    doel.klaar = velden.klaar === 'ja';
+    if (!bestaand) data.leerdoelen.push(doel);
+  }, bestaand ? () => {
+    data.leerdoelen = data.leerdoelen.filter(doel => doel.id !== bestaand.id);
+  } : null);
+  if (!bestaand) formulier.elements.tekst.focus();
+}
+
+// Zonder id opent het verslag van deze week (en maakt het aan als het er nog niet is).
+function vensterVerslag(id) {
+  const week = maandagVan(vandaag());
+  const bestaand = id ? data.verslagen.find(v => v.id === id) : data.verslagen.find(v => v.week === week);
+  const vanWeek = bestaand ? bestaand.week : week;
+  const html = `
+    <h2>Verslag week ${weekNummer(vanWeek)}</h2>
+    <label>Wat heb je deze week gedaan en geleerd
+      <textarea name="tekst" rows="8" maxlength="4000">${bestaand ? veilig(bestaand.tekst) : ''}</textarea>
+    </label>`;
+  const formulier = openVenster(html, velden => {
+    const tekst = velden.tekst.trim();
+    if (!tekst) return 'Typ eerst iets.';
+    const verslag = bestaand || { id: nieuwId(), week: vanWeek };
+    verslag.tekst = tekst;
+    if (!bestaand) data.verslagen.push(verslag);
+  }, bestaand ? () => {
+    data.verslagen = data.verslagen.filter(v => v.id !== bestaand.id);
+  } : null);
+  if (!bestaand) formulier.elements.tekst.focus();
+}
+
+
+/* ---------- Slot op de app ----------
+   Een pincode (en als je wilt Face ID) bij het openen. Het slot is een
+   gordijn voor meekijkers: het houdt iemand tegen die je telefoon even
+   vasthoudt. De pincode zelf wordt niet bewaard, alleen een afdruk ervan. */
+
+const SLOT_VLAG = 'lucash-slot';
+const slotScherm = document.getElementById('slot');
+let uitBeeldSinds = 0;
+
+function slotInstelling() {
+  try {
+    return JSON.parse(localStorage.getItem(SLOT_VLAG) || 'null');
+  } catch (fout) {
+    return null;
+  }
+}
+
+async function afdrukVan(pincode, zout) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(zout + ':' + pincode));
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function toonSlot() {
+  const instelling = slotInstelling();
+  if (!instelling || !slotScherm) return;
+  if (dialoog.open) dialoog.close();
+  slotScherm.hidden = false;
+  slotScherm.querySelector('#slot-fout').textContent = '';
+  slotScherm.querySelector('#slot-faceid').hidden = !instelling.faceId;
+  const veld = slotScherm.querySelector('#slot-pin');
+  veld.value = '';
+  veld.focus();
+}
+
+function ontgrendel() {
+  slotScherm.hidden = true;
+  slotScherm.querySelector('#slot-pin').value = '';
+}
+
+async function probeerPincode() {
+  const instelling = slotInstelling();
+  const veld = slotScherm.querySelector('#slot-pin');
+  if (!instelling) { ontgrendel(); return; }
+  if ((await afdrukVan(veld.value, instelling.zout)) === instelling.afdruk) {
+    ontgrendel();
+  } else {
+    veld.value = '';
+    slotScherm.querySelector('#slot-fout').textContent = 'Die pincode klopt niet.';
+  }
+}
+
+async function probeerFaceId() {
+  const instelling = slotInstelling();
+  if (!instelling || !instelling.faceId) return;
+  try {
+    await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: base64NaarBytes(instelling.faceId) }],
+      userVerification: 'required',
+      timeout: 60000
+    } });
+    ontgrendel();
+  } catch (fout) {
+    slotScherm.querySelector('#slot-fout').textContent = 'Face ID is niet gelukt. Gebruik je pincode.';
+  }
+}
+
+// Pincode vergeten: met je herstelcode haal je het slot eraf.
+function pincodeVergeten() {
+  const code = koppelcode() + onthouden(GEHEIM_VLAG);
+  if (code.length !== 64) {
+    slotScherm.querySelector('#slot-fout').textContent = 'Zonder herstelcode kan het slot er niet af.';
+    return;
+  }
+  const invoer = (prompt('Plak hier je herstelcode om het slot te verwijderen.') || '').replace(/\s+/g, '').toLowerCase();
+  if (!invoer) return;
+  if (invoer === code) {
+    localStorage.removeItem(SLOT_VLAG);
+    ontgrendel();
+    teken();
+    toonMelding('Het slot is verwijderd. Stel bij Meer een nieuwe pincode in.');
+  } else {
+    slotScherm.querySelector('#slot-fout').textContent = 'Die herstelcode klopt niet.';
+  }
+}
+
+function slotKaart() {
+  const instelling = slotInstelling();
+  if (!instelling) {
+    return `
+      <section class="kaart">
+        <h2>Slot</h2>
+        <p class="zacht">Vraag om een pincode bij het openen van LuCash, zodat niemand zomaar je uitgaven en uren ziet.</p>
+        <button class="knop" data-actie="slot-zet">Pincode instellen</button>
+      </section>`;
+  }
+  const kanFaceId = 'PublicKeyCredential' in window;
+  return `
+    <section class="kaart">
+      <h2>Slot</h2>
+      <p class="zacht">LuCash vraagt om je pincode bij het openen en als je langer dan een halve minuut weg bent geweest. Vergeet je hem, dan haal je het slot eraf met je herstelcode.</p>
+      <button class="knop" data-actie="slot-zet">Pincode wijzigen</button>
+      ${kanFaceId ? `<button class="knop" data-actie="slot-faceid">${instelling.faceId ? 'Face ID uitzetten' : 'Face ID aanzetten'}</button>` : ''}
+      <button class="knop gevaar" data-actie="slot-weg">Slot verwijderen</button>
+    </section>`;
+}
+
+function vensterPincode() {
+  const html = `
+    <h2>Pincode instellen</h2>
+    <div class="velden-duo">
+      <label>Pincode
+        <input name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="4 tot 6 cijfers">
+      </label>
+      <label>Nog een keer
+        <input name="pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="6">
+      </label>
+    </div>
+    <p class="hulp">Bewaar eerst je herstelcode (bij Back-up). Daarmee kom je er weer in als je de pincode vergeet.</p>`;
+  const formulier = openVenster(html, velden => {
+    if (!/^\d{4,6}$/.test(velden.pin)) return 'Kies een pincode van 4 tot 6 cijfers.';
+    if (velden.pin !== velden.pin2) return 'De twee pincodes zijn niet hetzelfde.';
+    const pincode = velden.pin;
+    return async () => {
+      const oud = slotInstelling() || {};
+      const zout = willekeurig(8);
+      localStorage.setItem(SLOT_VLAG, JSON.stringify({ zout: zout, afdruk: await afdrukVan(pincode, zout), faceId: oud.faceId || '' }));
+      teken();
+      toonMelding('De pincode is ingesteld.');
+    };
+  });
+  formulier.elements.pin.focus();
+}
+
+async function wisselFaceId() {
+  const instelling = slotInstelling();
+  if (!instelling) return;
+  if (instelling.faceId) {
+    instelling.faceId = '';
+    localStorage.setItem(SLOT_VLAG, JSON.stringify(instelling));
+    teken();
+    toonMelding('Face ID staat uit.');
+    return;
+  }
+  try {
+    const sleutel = await navigator.credentials.create({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp: { name: 'LuCash' },
+      user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'LuCash', displayName: 'LuCash' },
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+      timeout: 60000
+    } });
+    instelling.faceId = bytesNaarBase64(new Uint8Array(sleutel.rawId));
+    localStorage.setItem(SLOT_VLAG, JSON.stringify(instelling));
+    teken();
+    toonMelding('Face ID staat aan.');
+  } catch (fout) {
+    toonMelding('Face ID aanzetten is niet gelukt. Je pincode werkt gewoon.', 'let-op');
+  }
+}
+
+function verwijderSlot() {
+  if (!confirm('Het slot verwijderen? LuCash opent daarna zonder pincode.')) return;
+  localStorage.removeItem(SLOT_VLAG);
+  teken();
+  toonMelding('Het slot is verwijderd.');
+}
+
+if (slotScherm) {
+  slotScherm.querySelector('form').addEventListener('submit', gebeurtenis => {
+    gebeurtenis.preventDefault();
+    probeerPincode();
+  });
+  slotScherm.querySelector('#slot-faceid').addEventListener('click', () => probeerFaceId());
+  slotScherm.querySelector('#slot-vergeten').addEventListener('click', () => pincodeVergeten());
+  // Ben je langer dan een halve minuut weg geweest, dan gaat het slot er weer op.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      uitBeeldSinds = Date.now();
+    } else if (uitBeeldSinds && Date.now() - uitBeeldSinds > 30000) {
+      toonSlot();
+    }
+  });
+}
+
+
 /* ---------- Notities ---------- */
 
 function notitiesKaart() {
@@ -1856,9 +2263,11 @@ function tekenInzicht() {
   const maand = beeld.inzichtMaand;
   const maandNaam = naarDatum(maand + '-01').toLocaleDateString('nl-NL', { month: 'long', year: 'numeric' });
   const uitgaven = data.uitgaven.filter(u => u.datum.slice(0, 7) === maand);
-  const uit = uitgaven.reduce((som, u) => som + u.bedrag, 0);
+  const uit = uitgaven.reduce((som, u) => som + netto(u), 0);
   const gewerkt = telOp(data.diensten.filter(d => d.datum.slice(0, 7) === maand));
-  const over = gewerkt.bedrag - uit;
+  const overigeInkomsten = data.inkomsten.filter(i => i.datum.slice(0, 7) === maand).reduce((som, i) => som + i.bedrag, 0);
+  const verdiend = gewerkt.bedrag + overigeInkomsten;
+  const over = verdiend - uit;
 
   let html = `
     <div class="maandkiezer">
@@ -1874,8 +2283,8 @@ function tekenInzicht() {
     <div class="duo">
       <section class="kaart">
         <h2>Verdiend</h2>
-        <div class="middel">${euro(gewerkt.bedrag)}</div>
-        <div class="zacht">${urenTekst(gewerkt.minuten)} gewerkt</div>
+        <div class="middel">${euro(verdiend)}</div>
+        <div class="zacht">${urenTekst(gewerkt.minuten)} gewerkt${overigeInkomsten ? ', ' + euro(overigeInkomsten) + ' overig' : ''}</div>
       </section>
       <section class="kaart">
         <h2>Uitgegeven</h2>
@@ -1901,7 +2310,7 @@ function tekenInzicht() {
   } else {
     const perSoort = data.categorieen.map(c => ({
       naam: c.naam,
-      bedrag: uitgaven.filter(u => categorieVan(u) === c.id).reduce((som, u) => som + u.bedrag, 0)
+      bedrag: uitgaven.filter(u => categorieVan(u) === c.id).reduce((som, u) => som + netto(u), 0)
     })).filter(r => r.bedrag > 0).sort((a, b) => b.bedrag - a.bedrag);
     const grootste = perSoort[0].bedrag;
     for (const rij of perSoort) {
@@ -1912,7 +2321,7 @@ function tekenInzicht() {
         </div>`;
     }
   }
-  html += `</section>` + budgetDeel(maand);
+  html += `</section>` + budgetDeel(maand) + inkomstenDeel(maand);
 
   // Spaardoelen
   const pot = data.periodes.reduce((som, periode) => som + standVan(periode).spaarpot, 0);
@@ -2047,14 +2456,17 @@ function vensterSnel() {
     html += `<label>Periode<select name="periode">` + lopend.map(p =>
       `<option value="${p.id}" ${p.id === standaard.id ? 'selected' : ''}>${veilig(naamVan(p))}</option>`).join('') + `</select></label>`;
   }
-  html += `<p class="hulp">De uitgave komt op vandaag te staan${favs.length ? '. Tik op een favoriet om hem meteen toe te voegen' : ''}.</p>`;
+  html += `<p class="hulp">De uitgave komt op vandaag te staan. Typ er contant bij als je contant betaalde${favs.length ? '. Tik op een favoriet om hem meteen toe te voegen' : ''}.</p>`;
 
   const formulier = openVenster(html, velden => {
-    const regel = leesRegel(velden.regel);
+    // Staat het woord contant in de regel, dan gaat het van je portemonnee af.
+    const contant = /\bcontant\b/i.test(velden.regel);
+    const regel = leesRegel(velden.regel.replace(/\bcontant\b/ig, ' '));
     if (!regel) return 'Typ een bedrag, bijvoorbeeld 4,50 koffie.';
     const periode = periodeVan(velden.periode) || standaard;
     const voor = standVan(periode).uitVandaag;
     const nieuw = { id: nieuwId(), periodeId: periode.id, datum: vandaag(), bedrag: regel.bedrag, omschrijving: regel.omschrijving, categorie: categorieVoor(regel.omschrijving) };
+    if (contant) nieuw.contant = true;
     const soort = categorieVan(nieuw);
     const voorSoort = uitInMaand(soort, vandaag().slice(0, 7));
     data.uitgaven.push(nieuw);
@@ -2286,7 +2698,7 @@ function schrijfStand() {
   const gewerkt = telOp(data.diensten.filter(inWeek));
   stand.week = {
     start: week.start,
-    uit: data.uitgaven.filter(inWeek).reduce((som, u) => som + u.bedrag, 0),
+    uit: data.uitgaven.filter(inWeek).reduce((som, u) => som + netto(u), 0),
     minuten: gewerkt.minuten,
     verdiend: gewerkt.bedrag
   };
@@ -2987,6 +3399,17 @@ const ACTIES = {
   'stage-doel': () => vensterStageDoel(),
   'klok-in-stage': () => klokInStage(),
   'zoek': () => vensterZoek(),
+  'inkomst-nieuw': () => vensterInkomst(),
+  'inkomst-wijzig': id => vensterInkomst(id),
+  'contant-bij': () => vensterContantBij(),
+  'contant-zet': () => vensterContantZet(),
+  'leerdoel-nieuw': () => vensterLeerdoel(),
+  'leerdoel-wijzig': id => vensterLeerdoel(id),
+  'verslag-nu': () => vensterVerslag(),
+  'verslag-wijzig': id => vensterVerslag(id),
+  'slot-zet': () => vensterPincode(),
+  'slot-faceid': () => wisselFaceId(),
+  'slot-weg': () => verwijderSlot(),
   'categorie-nieuw': () => vensterCategorie(),
   'categorie-wijzig': id => vensterCategorie(id),
   'tegoed-nieuw': () => vensterTegoed(),
@@ -3078,6 +3501,7 @@ if (location.hash === '#week') {
 
 vernieuwPeriodes();
 teken();
+toonSlot();
 schrijfStand();
 
 // Zodra de code bij de verzender bekend is: betalingen en planning ophalen
