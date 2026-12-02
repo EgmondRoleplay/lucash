@@ -554,6 +554,84 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 #slot input { text-align: center; font-size: 24px; letter-spacing: 0.3em; margin-bottom: 8px; background: var(--vlak); border-color: var(--lijn); }
 #slot .knop-klein { display: block; margin: 8px auto 0; }
 
+/* De snelle knoppen bovenaan het startscherm */
+.acties { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.acties button {
+  min-height: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--lijn);
+  border-radius: 16px;
+  background: var(--vlak);
+  box-shadow: var(--schaduw);
+  font-size: 12px;
+  font-weight: 700;
+}
+.acties svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.acties button:active, .tegel:active { transform: scale(0.97); opacity: 0.85; }
+
+/* Het kopje op de zwarte kaart als die een knop is */
+.held .kop-klein { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: var(--goud); margin-bottom: 8px; }
+.held.mapje .balk { margin: 14px 0 0; }
+
+/* De tegels op het scherm Meer */
+.tegels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.tegel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 84px;
+  padding: 14px 16px;
+  border: 1px solid var(--lijn);
+  border-radius: 18px;
+  background: var(--vlak);
+  box-shadow: var(--schaduw);
+  text-align: left;
+  transition: transform 0.1s ease, opacity 0.1s ease;
+}
+.tegel strong { font-family: var(--sier); font-size: 18px; }
+.tegel .zacht { font-size: 13px; }
+
+/* Een taak: links het rondje om af te vinken, rechts de tekst */
+.regel.taak { justify-content: flex-start; }
+.vink {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: none;
+  position: relative;
+}
+.vink::before { content: ""; position: absolute; inset: -9px; } /* groter tikvlak */
+.vink.aan { background: var(--accent); }
+.vink.aan::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  width: 6px;
+  height: 11px;
+  border: solid var(--vlak);
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+.taak-tekst {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  text-align: left;
+  padding: 4px 0;
+}
+.taak-tekst .naam { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taak .vink.aan + .taak-tekst .naam { text-decoration: line-through; color: var(--tekst-zacht); }
+
 /* Uitklapbare uitleg */
 details { margin: 4px 0 12px; }
 summary {

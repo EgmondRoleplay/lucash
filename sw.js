@@ -136,6 +136,13 @@ async function maakMelding() {
     return toon('Vergeet niet in te klokken', (kijk.melding.titel || 'Je dienst') + ' begint om ' + tijd + '.', 'lucash-inklok', '#uren');
   }
 
+  // Een herinnering voor een taak, een verloopdatum of een toets. Wat erin
+  // staat, heeft de app eerder op het briefje gezet.
+  if (kijk && kijk.melding && kijk.melding.soort === 'herinnering') {
+    const info = (stand && stand.herinneringen && stand.herinneringen[kijk.melding.id]) || {};
+    return toon(info.titel || 'Herinnering', info.tekst || 'Open LuCash om te zien wat er is.', 'lucash-her-' + kijk.melding.id, info.naar || '#vandaag');
+  }
+
   let betaling = kijk && kijk.melding ? kijk.melding : null;
   if (!betaling && !avondseintje && wachtend.length) betaling = wachtend[wachtend.length - 1];
 
