@@ -602,6 +602,35 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 }
 .cijfer .zacht { font-size: 13px; }
 
+/* Een schuifje voor aan en uit */
+.schakel {
+  flex-shrink: 0;
+  width: 50px;
+  height: 30px;
+  border-radius: 99px;
+  background: var(--lijn);
+  position: relative;
+  transition: background 0.15s ease;
+}
+.schakel span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+.schakel.aan { background: var(--accent); }
+.schakel.aan span { transform: translateX(20px); }
+
+/* Een categorie met zijn balk eronder */
+.regel.categorie .links { flex: 1; }
+.regel.categorie .balk { display: block; height: 6px; margin: 6px 0 0; }
+.regel .vink { margin-right: 12px; }
+
 /* De tegels op het scherm Meer */
 .tegels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .tegel {
