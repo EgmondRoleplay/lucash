@@ -577,6 +577,31 @@ input::placeholder { color: var(--tekst-zacht); opacity: 0.7; }
 .held .kop-klein { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.14em; color: var(--goud); margin-bottom: 8px; }
 .held.mapje .balk { margin: 14px 0 0; }
 
+/* De vier kerncijfers op het startscherm */
+.cijfers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.cijfer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--lijn);
+  border-radius: 18px;
+  background: var(--vlak);
+  box-shadow: var(--schaduw);
+  text-align: left;
+  transition: transform 0.1s ease, opacity 0.1s ease;
+}
+.cijfer:active { transform: scale(0.97); opacity: 0.85; }
+.cijfer .kop-klein, .mapje.smal .kop-klein {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--tekst-zacht);
+  margin-bottom: 4px;
+}
+.cijfer .zacht { font-size: 13px; }
+
 /* De tegels op het scherm Meer */
 .tegels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .tegel {

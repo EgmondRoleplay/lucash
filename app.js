@@ -302,6 +302,11 @@ function standVan(periode) {
     stand.weekBudget += max;
     stand.weekUit += perDag[dag] || 0;
   }
+  // De spaarpot zoals je hem nu ziet: wat je op eerdere dagen overhield, en
+  // wat je vandaag al te veel hebt uitgegeven gaat er meteen vanaf. Wat je
+  // vandaag overhoudt komt er pas bij als de dag voorbij is.
+  stand.teVeelVandaag = stand.loopt ? Math.max(0, stand.uitVandaag - max) : 0;
+  stand.potNu = stand.spaarpot - stand.teVeelVandaag;
   return stand;
 }
 
@@ -531,7 +536,7 @@ function tekenPeriode(periode) {
   const dagenOver = stand.loopt ? dagenTotEnMet(vandaag(), periode.eind) : 0;
   html += `
     <section class="kaart">
-      <div class="mapje-rij"><span>Spaarpot</span><strong class="${stand.spaarpot < 0 ? 'fout' : 'goed'}">${euro(stand.spaarpot)}</strong></div>
+      <div class="mapje-rij"><span>Spaarpot</span><strong class="${stand.potNu < 0 ? 'fout' : 'goed'}">${euro(stand.potNu)}</strong></div>
       <div class="mapje-rij"><span>Uitgegeven</span><strong>${euro(stand.uit)}</strong></div>
       <div class="mapje-rij"><span>Per dag</span><strong>${euro(stand.dagmax)}</strong></div>
       <div class="zacht" style="margin-top:8px">${datumKort(periode.start)} tot en met ${datumKort(periode.eind)}, ${dagen} ${dagen === 1 ? 'dag' : 'dagen'}${stand.loopt ? ', nog ' + dagenOver + ' te gaan met vandaag erbij' : ''}</div>
@@ -2264,12 +2269,73 @@ function tekenVandaag() {
         <span class="zacht">${over < 0 ? 'te veel uitgegeven' : 'nog over'} van ${euro(stand.dagmax)}, ${veilig(naamVan(periode))}</span>
         <span class="balk ${kleur}"><span style="width:${Math.min(100, Math.round(deel * 100))}%"></span></span>
       </button>`;
+
+    // Vier kerncijfers: je spaarpot, deze week, de hele periode en wat je verdiende.
+    const weekOver = stand.weekBudget - stand.weekUit;
+    let potUitleg = 'over van eerdere dagen';
+    if (stand.teVeelVandaag > 0) potUitleg = euro(stand.teVeelVandaag) + ' eraf door vandaag';
+    else if (over > 0) potUitleg = 'vandaag komt er ' + euro(over) + ' bij';
+    html += `
+      <div class="cijfers">
+        <button class="cijfer" data-actie="periode-open-vanaf-start" data-id="${periode.id}">
+          <span class="kop-klein">Spaarpot</span>
+          <span class="middel ${stand.potNu < 0 ? 'fout' : 'goed'}">${euro(stand.potNu)}</span>
+          <span class="zacht">${potUitleg}</span>
+        </button>
+        <button class="cijfer" data-actie="periode-open-vanaf-start" data-id="${periode.id}">
+          <span class="kop-klein">Deze week</span>
+          <span class="middel ${weekOver < 0 ? 'fout' : ''}">${euro(Math.abs(weekOver))}</span>
+          <span class="zacht">${weekOver < 0 ? 'te veel uitgegeven' : 'nog over'}</span>
+        </button>
+        <button class="cijfer" data-actie="periode-open-vanaf-start" data-id="${periode.id}">
+          <span class="kop-klein">Hele periode</span>
+          <span class="middel ${stand.over < 0 ? 'fout' : ''}">${euro(Math.abs(stand.over))}</span>
+          <span class="zacht">${stand.over < 0 ? 'te veel uitgegeven' : 'over, nog ' + dagenTotEnMet(nu, periode.eind) + (dagenTotEnMet(nu, periode.eind) === 1 ? ' dag' : ' dagen')}</span>
+        </button>
+        <button class="cijfer" data-actie="scherm" data-id="inzicht">
+          <span class="kop-klein">Verdiend</span>
+          <span class="middel">${euro(verdiendInMaand(nu.slice(0, 7)))}</span>
+          <span class="zacht">deze maand</span>
+        </button>
+      </div>`;
+  } else {
+    html += `
+      <section class="kaart">
+        <h2>Nog geen budget voor vandaag</h2>
+        <p class="zacht">Maak een periode aan en je ziet hier wat je vandaag nog mag uitgeven en wat je overhoudt.</p>
+        <button class="knop hoofd" data-actie="periode-nieuw">Periode toevoegen</button>
+      </section>`;
   }
 
-  html += takenKort() + schoolKort() + verloopKort();
+  html += volgendeDienstKaart() + takenKort() + schoolKort() + verloopKort();
 
   // Daaronder: je uitgaven en uren van vandaag, zoals op het oude scherm Jouw dag.
   return html + tekenDag();
+}
+
+// Alles wat je in een maand verdiende: diensten, overige inkomsten en betaalde opdrachten.
+function verdiendInMaand(maand) {
+  return telOp(data.diensten.filter(d => d.datum.slice(0, 7) === maand)).bedrag
+    + data.inkomsten.filter(i => i.datum.slice(0, 7) === maand).reduce((som, i) => som + i.bedrag, 0)
+    + opdrachtenBetaald(maand);
+}
+
+// Op het startscherm: je eerstvolgende dienst of stagedag, als die niet vandaag is.
+// De diensten van vandaag staan verderop, met de knop om in te klokken.
+function volgendeDienstKaart() {
+  const volgende = komendeDiensten().find(d => !isSchool(d.titel) && d.start > Date.now());
+  if (!volgende) return '';
+  const begin = new Date(volgende.start);
+  if (datumTekst(begin) === vandaag()) return '';
+  const baan = baanVoorTitel(volgende.titel);
+  const naam = isStage(volgende.titel) ? 'Stage' : (baan ? baan.naam : volgende.titel);
+  const tijden = tijdTekst(begin) + (volgende.eind > volgende.start ? ' tot ' + tijdTekst(new Date(volgende.eind)) : '');
+  return `
+    <button class="kaart mapje smal" data-actie="scherm" data-id="uren">
+      <span class="kop-klein">Eerstvolgende dienst</span>
+      <span class="mapje-rij"><strong>${veilig(naam)}</strong><span class="bedragen">${veilig(overTekst(datumTekst(begin)))}</span></span>
+      <span class="zacht">${veilig(datumMooi(datumTekst(begin)))}, ${tijden}</span>
+    </button>`;
 }
 
 // Op het startscherm: taken die te laat zijn of vandaag moeten.
